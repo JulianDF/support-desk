@@ -1,0 +1,85 @@
+# Support Desk. `docker compose up` starts the app and Postgres.
+# With no .env file the app starts in demo mode (simulated systems, no network or model calls).
+# Copy .env.example to .env to configure real systems.
+
+services:
+  app:
+    build: .
+    image: support-desk:local
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Fixed by this file. Values from .env for these names are ignored.
+      DATABASE_URL: postgresql://support_desk:${POSTGRES_PASSWORD:-support-desk-local-only}@db:5432/support_desk
+      SUPPORT_DESK_DATA_DIR: /data
+      SUPPORT_DESK_HOST: 0.0.0.0
+      SUPPORT_DESK_PORT: "8000"
+      # Read from .env (or your shell). Empty means not set.
+      SUPPORT_DESK_MODE: ${SUPPORT_DESK_MODE:-}
+      SUPPORT_DESK_ADMIN_USER: ${SUPPORT_DESK_ADMIN_USER:-}
+      SUPPORT_DESK_ADMIN_PASSWORD: ${SUPPORT_DESK_ADMIN_PASSWORD:-}
+      SUPPORT_DESK_SECRET_KEY: ${SUPPORT_DESK_SECRET_KEY:-}
+      SUPPORT_DESK_SECURE_COOKIES: ${SUPPORT_DESK_SECURE_COOKIES:-}
+      SUPPORT_DESK_TEAM_FILE: ${SUPPORT_DESK_TEAM_FILE:-}
+      SUPPORT_DESK_TICKETING: ${SUPPORT_DESK_TICKETING:-}
+      SUPPORT_DESK_CRM: ${SUPPORT_DESK_CRM:-}
+      SUPPORT_DESK_LLM_PROVIDER: ${SUPPORT_DESK_LLM_PROVIDER:-}
+      SUPPORT_DESK_LLM_MODEL: ${SUPPORT_DESK_LLM_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_WEBHOOK_SECRET: ${JIRA_WEBHOOK_SECRET:-}
+      JIRA_INQUIRY_FIELD: ${JIRA_INQUIRY_FIELD:-}
+      JIRA_PRIORITY_MAP: ${JIRA_PRIORITY_MAP:-}
+      HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN:-}
+      HUBSPOT_BASE_URL: ${HUBSPOT_BASE_URL:-}
+      HUBSPOT_TIER_PROPERTY: ${HUBSPOT_TIER_PROPERTY:-}
+      KB_BACKEND: ${KB_BACKEND:-}
+      KB_FOLDER: ${KB_FOLDER:-}
+      KB_MCP_URL: ${KB_MCP_URL:-}
+      KB_MCP_COMMAND: ${KB_MCP_COMMAND:-}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - app-data:/data                 # brand uploads
+      - ./config:/app/config:ro        # your team file, for example config/team.yaml
+      - ./articles:/articles:ro        # your Markdown articles, with KB_FOLDER=/articles
+    restart: unless-stopped
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: support_desk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-support-desk-local-only}
+      POSTGRES_DB: support_desk
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U support_desk -d support_desk"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Optional: the knowledge base as an MCP server over ./articles.
+  # Start with: docker compose --profile kb-mcp up
+  # Then set KB_BACKEND=mcp and KB_MCP_URL=http://kb-mcp:8765/mcp in .env.
+  kb-mcp:
+    image: support-desk:local
+    profiles: ["kb-mcp"]
+    command: ["python", "-m", "support_desk.kb_mcp_server", "--folder", "/articles", "--http", "--host", "0.0.0.0", "--port", "8765"]
+    volumes:
+      - ./articles:/articles:ro
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  db-data:

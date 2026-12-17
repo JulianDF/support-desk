@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "support-desk"
+version = "0.1.0"
+description = "AI-assisted routing and cited reply drafts for support tickets"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "pydantic>=2.7",
+  "sqlalchemy>=2",
+  "psycopg[binary]>=3",
+  "httpx",
+  "pyyaml",
+  "python-multipart",
+  "itsdangerous",
+  "mcp",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic"]
+openai = ["openai"]
+dev = ["pytest", "pytest-asyncio", "respx"]
+
+[tool.setuptools.packages.find]
+include = ["support_desk*", "demo*"]
+
+[tool.setuptools.package-data]
+support_desk = ["web/static/*", "web/static/**/*"]
+demo = ["data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

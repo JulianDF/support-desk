@@ -1,0 +1,969 @@
+/* Support desk front end. All state comes from the server (GET /api/state) and
+   every action calls the JSON API, then re-renders from the response.
+   UI-only state (view, selection, filters, open panels) stays in the browser. */
+
+import { $, $$, esc, multiline, icon, avatar, initialsOf, api, makeFormatters, ago, duration, safeUrl } from './lib.js';
+
+/* ------------------------------------------------------------------ state */
+
+let D = null;                       // the last /api/state response
+let fmt = makeFormatters('UTC');
+const articles = new Map();         // article id -> article object, 'loading' or 'missing'
+const unsent = new Map();           // ticket id -> {blocks:{index:text}, closing?, manual?}
+const saveTimers = new Map();
+let saveChain = Promise.resolve(true);
+let busy = false;
+
+const UI_KEY = 'support-desk:ui';
+const PROMPT_KEY = 'support-desk:brand-prompt-dismissed';
+const ui = Object.assign(
+  { view: 'mine', selected: null, search: '', filter: 'active', tab: 'conversation' },
+  (() => { try { return JSON.parse(sessionStorage.getItem(UI_KEY)) || {}; } catch { return {}; } })(),
+  { sources: false, sourceIndex: 0, routeEdit: null, specialist: false, note: '', preview: null, previewKey: '', brandForm: null, brandFile: null },
+);
+function persistUi() {
+  try { sessionStorage.setItem(UI_KEY, JSON.stringify({ view: ui.view, selected: ui.selected, search: ui.search, filter: ui.filter, tab: ui.tab })); } catch { /* storage unavailable */ }
+}
+
+const VIEWS = { mine: 'My tickets', all: 'All tickets', attention: 'Needs attention', team: 'Team overview', settings: 'Settings' };
+const COLOR_LABELS = { nav: 'Sidebar', ink: 'Text', muted: 'Muted text', line: 'Lines', accent: 'Accent', 'accent-soft': 'Accent, soft', canvas: 'Background', green: 'Positive', red: 'Warning' };
+const RESERVED_VARS = new Set(['radius', 'font', 'heading']);
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+const MAX_LOGO = 512 * 1024;
+
+/* ---------------------------------------------------------------- lookups */
+
+const isDemo = () => D?.mode === 'demo';
+const me = () => D?.me?.staff_id || null;
+const staff = id => D.team.staff.find(s => s.id === id) || {
+  id, name: id === 'system' ? 'System' : (id || 'Unknown'), first_name: id === 'system' ? 'System' : (id || 'Unknown'),
+  initials: id === 'system' ? 'SY' : initialsOf(id), color: 'slate', role: '', languages: [], skills: [], load: 0,
+};
+const ticket = () => D?.tickets.find(t => t.id === ui.selected) || null;
+const company = t => t.account?.company || (t.customer_email || '').split('@')[1] || 'No account';
+const dueSoon = t => t.deadline_minutes != null && t.deadline_minutes < 30;
+const attention = t => t.status !== 'Resolved' && (t.needs_review || t.pending || dueSoon(t) || t.unsupported);
+const owned = () => D.tickets.filter(t => t.owner === me() && t.status !== 'Resolved');
+const incomingFor = id => D.tickets.filter(t => t.pending?.to_id === id);
+const enc = encodeURIComponent;
+const cited = b => b.article_id != null && b.passage != null;
+
+function visible() {
+  let rows = D.tickets.filter(t => ui.view === 'mine' ? t.owner === me() || t.pending?.to_id === me() : ui.view === 'attention' ? attention(t) : true);
+  if (ui.filter === 'active') rows = rows.filter(t => t.status !== 'Resolved');
+  else if (ui.filter === 'resolved') rows = rows.filter(t => t.status === 'Resolved');
+  else if (ui.filter === 'urgent') rows = rows.filter(t => t.status !== 'Resolved' && (t.priority === D.team.priorities[0] || dueSoon(t)));
+  const q = ui.search.trim().toLowerCase();
+  if (q) rows = rows.filter(t => [t.external_id, t.subject, company(t), t.customer_name, staff(t.owner).name].some(v => String(v || '').toLowerCase().includes(q)));
+  return rows;
+}
+
+function timeLabel(t) {
+  if (t.status === 'Resolved') return 'Resolved';
+  if (t.approved.length) return 'Awaiting customer';
+  const n = t.deadline_minutes;
+  if (n == null) return 'No response target';
+  if (n < 0) return `${duration(n)} overdue`;
+  if (t.sla_breached) return 'Breach recorded';
+  return `${duration(n)} to respond`;
+}
+
+/* ------------------------------------------------------------------ brand */
+
+let appliedVars = [];
+let brandSig = '';
+function applyBrand(b) {
+  const sig = JSON.stringify(b);
+  if (sig === brandSig) return;
+  brandSig = sig;
+  const style = document.documentElement.style;
+  appliedVars.forEach(k => style.removeProperty('--' + k));
+  appliedVars = [];
+  for (const [k, v] of Object.entries(b.colors || {})) {
+    if (/^[a-z][a-z0-9-]{0,31}$/.test(k) && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) && !RESERVED_VARS.has(k)) {
+      style.setProperty('--' + k, v);
+      appliedVars.push(k);
+    }
+  }
+  document.title = brandTitle(b);
+  const fav = $('#favicon');
+  if (fav) fav.href = b.logo_url || 'data:,';
+  const theme = $('meta[name="theme-color"]');
+  if (theme && b.colors?.nav) theme.content = b.colors.nav;
+}
+const brandTitle = b => (b.company_name ? `${b.company_name} · ${b.product_name}` : b.product_name);
+function brandMark(b, cls = 'brand-mark') {
+  if (b.logo_url) return `<span class="${cls} has-logo"><img src="${esc(b.logo_url)}" alt=""></span>`;
+  return `<span class="${cls}">${esc((b.company_name || b.product_name || '?').trim().charAt(0).toUpperCase())}</span>`;
+}
+
+/* ----------------------------------------------------------------- server */
+
+function remember(t) {
+  t._serverText = t.draft.map(b => b.text);
+  const u = unsent.get(t.id);
+  if (u) {
+    for (const [i, text] of Object.entries(u.blocks)) {
+      const b = t.draft[+i];
+      if (!b) continue;
+      if (cited(b) && text !== b.text) { b.needs_recheck = true; b.recheck_note = null; }
+      b.text = text;
+    }
+    if ('closing' in u) t.closing = u.closing;
+    if ('manual' in u) t.manual = u.manual;
+  }
+  return t;
+}
+
+async function refresh() {
+  const data = await api('GET', '/api/state');
+  data.tickets.forEach(remember);
+  D = data;
+  fmt = makeFormatters(D.team.timezone);
+  applyBrand(D.brand);
+  render();
+}
+
+function replaceTicket(t) {
+  remember(t);
+  const i = D.tickets.findIndex(x => x.id === t.id);
+  if (i >= 0) D.tickets[i] = t; else D.tickets.unshift(t);
+  return t;
+}
+
+/* Run a ticket action. In demo mode, or when other tickets or workload change, reload the whole state. */
+async function mutate(path, body, { reload = false, success } = {}) {
+  if (busy) return null;
+  busy = true;
+  try {
+    const t = await api('POST', path, body);
+    if (t && t.id) replaceTicket(t);
+    if (reload || isDemo()) await refresh(); else render();
+    if (success) toast(typeof success === 'function' ? success(t) : success);
+    return t;
+  } catch (e) {
+    toast(e.message);
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
+/* --------------------------------------------------------- draft saving */
+
+function queueEdit(t, patch) {
+  const u = unsent.get(t.id) || { blocks: {} };
+  if (patch.block !== undefined) u.blocks[patch.block] = patch.text;
+  if (patch.closing !== undefined) u.closing = patch.closing;
+  if (patch.manual !== undefined) u.manual = patch.manual;
+  unsent.set(t.id, u);
+  clearTimeout(saveTimers.get(t.id));
+  saveTimers.set(t.id, setTimeout(() => flush(t.id), 700));
+}
+
+function flush(tid) {
+  clearTimeout(saveTimers.get(tid));
+  saveTimers.delete(tid);
+  saveChain = saveChain.then(() => save(tid), () => save(tid));
+  return saveChain;
+}
+
+async function flushAll() {
+  let ok = true;
+  for (const tid of [...unsent.keys()]) ok = (await flush(tid)) && ok;
+  return ok;
+}
+
+const recheckSig = t => (t ? t.draft.map(b => `${b.needs_recheck}|${b.recheck_note || ''}`).join(',') : '');
+
+async function save(tid) {
+  const u = unsent.get(tid);
+  if (!u) return true;
+  unsent.delete(tid);
+  const body = { blocks: Object.entries(u.blocks).map(([index, text]) => ({ index: +index, text })) };
+  if ('closing' in u) body.closing = u.closing;
+  if ('manual' in u) body.manual = u.manual;
+  try {
+    const before = recheckSig(D.tickets.find(t => t.id === tid));
+    const t = replaceTicket(await api('POST', `/api/tickets/${enc(tid)}/draft`, body));
+    if (recheckSig(t) !== before && !document.activeElement?.matches?.('.draft-body textarea')) render();
+    return true;
+  } catch (e) {
+    if (e.status === 0) {
+      // Network problem: keep the text and try again shortly. Newer typing wins.
+      const newer = unsent.get(tid) || { blocks: {} };
+      unsent.set(tid, { ...u, ...newer, blocks: { ...u.blocks, ...newer.blocks } });
+      clearTimeout(saveTimers.get(tid));
+      saveTimers.set(tid, setTimeout(() => flush(tid), 4000));
+      toast('Your reply could not be saved yet. Retrying when the server is reachable.');
+    } else {
+      toast('Your edit was not saved: ' + e.message);
+      refresh().catch(() => {});
+    }
+    return false;
+  }
+}
+
+/* ----------------------------------------------------------------- render */
+
+const SCROLLERS = ['.ticket-rows', '.detail-scroll', '.source-cards', '.team-mode'];
+
+function snapshot() {
+  const el = document.activeElement;
+  let key = null;
+  if (el && el !== document.body && $('#app').contains(el)) {
+    if (el.id) key = '#' + CSS.escape(el.id);
+    else if (el.dataset.draftIndex !== undefined) key = `[data-draft-index="${el.dataset.draftIndex}"]`;
+    else if (el.dataset.colorKey) key = `[data-color-key="${CSS.escape(el.dataset.colorKey)}"]`;
+    else if (el.dataset.action) {
+      key = `[data-action="${CSS.escape(el.dataset.action)}"]`;
+      for (const a of ['id', 'view', 'index', 'tab']) if (el.dataset[a] !== undefined) key += `[data-${a}="${CSS.escape(el.dataset[a])}"]`;
+    }
+  }
+  const scroll = {};
+  for (const s of SCROLLERS) { const n = $(s); if (n) scroll[s] = [n.scrollTop, n.scrollLeft]; }
+  let start = null, end = null;
+  try { start = el.selectionStart; end = el.selectionEnd; } catch { /* not a text field */ }
+  return { key, start, end, scroll, place: ui.view + '|' + ui.selected };
+}
+
+function restore(s) {
+  if (s.place === ui.view + '|' + ui.selected) {
+    for (const [sel, [top, left]] of Object.entries(s.scroll)) { const n = $(sel); if (n) { n.scrollTop = top; n.scrollLeft = left; } }
+  }
+  if (s.key) {
+    const el = $(s.key, $('#app'));
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (s.start != null) { try { el.setSelectionRange(s.start, s.end); } catch { /* not a text field */ } }
+    }
+  }
+}
+
+function render() {
+  if (!D) return;
+  const list = visible();
+  const workspace = !['team', 'settings'].includes(ui.view);
+  if (workspace && !list.some(t => t.id === ui.selected)) { ui.selected = list[0]?.id || null; ui.tab = 'conversation'; }
+  persistUi();
+  const snap = snapshot();
+  const t = workspace ? ticket() : null;
+  $('#app').innerHTML = `${renderSidebar()}<div class="app-body">${renderTopbar()}<main class="main-content ${workspace ? '' : 'team-mode'}">${
+    ui.view === 'team' ? renderTeam() : ui.view === 'settings' ? renderSettings() : renderList(list) + (t ? renderTicket(t) : renderBlank())
+  }</main></div>`;
+  restore(snap);
+  resizeDrafts();
+  if (t) { ensurePreview(t); ensureArticles(t); }
+}
+
+function navButton(view, ico, count) {
+  const label = VIEWS[view];
+  return `<button class="nav-link ${ui.view === view ? 'active' : ''}" data-action="nav" data-view="${view}" aria-label="${label}" title="${label}" ${ui.view === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${label}</span>${count !== undefined ? `<span class="nav-count">${count}</span>` : ''}</button>`;
+}
+
+function renderSidebar() {
+  const b = D.brand;
+  const title = b.company_name || b.product_name;
+  const sub = b.company_name ? b.product_name : '';
+  const bottom = isDemo()
+    ? `<div class="demo-pill"><span></span> DEMO MODE</div><p>${esc(D.now_label)}</p>
+       <button class="sidebar-reset" data-action="simulate">${icon('plus')} Simulate a new ticket</button>
+       <button class="sidebar-reset" data-action="reset">${icon('reset')} Reset demo</button>`
+    : `<div class="demo-pill live"><span></span> LIVE</div><p>${D.capabilities.ticketing ? `Connected to ${esc(D.capabilities.ticketing)}` : 'No ticketing system configured'}<br>Tickets arrive by webhook</p>`;
+  return `<aside class="sidebar"><a class="brand" href="#" data-action="home" aria-label="${esc(title)} home">${brandMark(b)}<span class="brand-text">${esc(title)}${sub ? `<span class="brand-sub">${esc(sub)}</span>` : ''}</span></a>
+    <div class="workspace-label">WORKSPACE<span class="live-dot"></span></div>
+    <nav aria-label="Main navigation">${navButton('mine', 'inbox', owned().length + incomingFor(me()).length)}${navButton('all', 'all', D.tickets.filter(t => t.status !== 'Resolved').length)}${navButton('attention', 'flag', D.tickets.filter(attention).length)}${navButton('team', 'team')}${navButton('settings', 'settings')}</nav>
+    <div class="sidebar-note"><div class="note-symbol">${icon('spark')}</div><b>A little less busywork.</b><p>Clear ownership.<br>Better answers.<br>People in control.</p></div>
+    <div class="sidebar-bottom">${bottom}</div></aside>`;
+}
+
+function renderTopbar() {
+  const showPrompt = D.brand.source === 'default' && !localStorage.getItem(PROMPT_KEY) && ui.view !== 'settings';
+  const prompt = showPrompt
+    ? `<span class="brand-prompt"><button class="brand-prompt-link" data-action="nav" data-view="settings" title="Upload your brand kit in Settings">${icon('upload')}<span>Upload your brand</span></button><button class="brand-prompt-close" data-action="dismiss-brand-prompt" aria-label="Dismiss the brand upload prompt" title="Dismiss">${icon('close')}</button></span>`
+    : '';
+  const demo = isDemo()
+    ? `<span class="demo-badge" title="${esc(D.now_label)}"><i></i>Demo mode<span class="demo-badge-time"> · ${esc(D.now_label)}</span></span>
+       <button class="icon-button mobile-reset" data-action="simulate" aria-label="Simulate a new ticket" title="Simulate a new ticket">${icon('plus')}</button>
+       <button class="icon-button mobile-reset" data-action="reset" aria-label="Reset demo" title="Reset demo">${icon('reset')}</button>`
+    : '';
+  const current = me();
+  const options = (current ? '' : '<option value="" selected>Choose a teammate</option>') + D.team.staff.map(s => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  return `<header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong>${VIEWS[ui.view]}</strong></div><div class="top-right">${prompt}${demo}<span class="header-divider"></span>
+    <label class="view-as"><span class="view-as-label">Working as</span><select id="viewer" aria-label="Working as">${options}</select>${icon('chevron')}</label>${current ? avatar(staff(current)) : ''}
+    <form class="logout-form" method="post" action="/logout"><button class="icon-button" type="submit" aria-label="Log out" title="Log out">${icon('logout')}</button></form></div></header>`;
+}
+
+const priorityTag = t => `<span class="priority ${esc(String(t.priority).toLowerCase())}"><i></i>${esc(t.priority)}</span>`;
+const tierTiny = tier => esc(String(tier).length > 8 ? String(tier).slice(0, 3).toUpperCase() : String(tier).toUpperCase());
+
+function renderList(list) {
+  const noTickets = D.tickets.length === 0;
+  const empty = noTickets && !isDemo()
+    ? `<div class="empty-state">${icon('inbox')}<h3>No tickets yet</h3><p>Tickets arrive from your ticketing system by webhook. Each one appears here with an owner already assigned.</p></div>`
+    : `<div class="empty-state">${icon('inbox')}<h3>All clear here</h3><p>${ui.search ? 'No tickets match your search.' : 'No tickets in this view.'}</p><button class="text-button" data-action="clear-filters">Clear filters</button></div>`;
+  const opt = (v, l) => `<option value="${v}" ${ui.filter === v ? 'selected' : ''}>${l}</option>`;
+  return `<section class="ticket-list" aria-label="Ticket queue"><div class="list-heading"><div><p class="eyebrow">YOUR SUPPORT WORKSPACE</p><h1>${VIEWS[ui.view]} <span>${list.length}</span></h1></div></div>
+    <div class="list-tools"><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search tickets" value="${esc(ui.search)}" aria-label="Search tickets"></label>
+    <div class="queue-controls"><label><select id="filter" aria-label="Filter tickets">${opt('active', 'Active tickets')}${opt('urgent', 'Urgent / due soon')}${opt('resolved', 'Resolved')}${opt('all', 'All statuses')}</select></label><span>${icon('clock')} Next response</span></div></div>
+    <div class="ticket-rows">${list.length ? list.map(renderRow).join('') : empty}</div>
+    <div class="queue-footer"><span class="live-dot"></span> Every ticket has an owner</div></section>`;
+}
+
+function renderRow(t) {
+  const incoming = t.pending?.to_id === me();
+  return `<button class="ticket-row ${t.id === ui.selected ? 'selected' : ''}" data-action="select-ticket" data-id="${esc(t.id)}" aria-current="${t.id === ui.selected}"><div class="row-top"><span>${esc(t.external_id)}</span><span>${esc(ago(t.created_at, D.now))}</span></div>
+    <div class="row-title">${esc(t.subject)}</div><p class="row-preview">${esc(t.preview)}</p>
+    <div class="row-customer"><span class="customer-dot">${esc(initialsOf(t.customer_name))}</span><span>${esc(company(t))}</span><span class="tier-tiny">${tierTiny(t.tier)}</span></div>
+    <div class="row-bottom">${priorityTag(t)}<span class="deadline ${dueSoon(t) && !t.approved.length && t.status !== 'Resolved' ? 'urgent' : ''}">${icon('clock')}${esc(timeLabel(t))}</span>${incoming ? '<span class="incoming-dot" title="Handoff awaiting your acceptance"></span>' : t.needs_review ? '<span class="review-dot" title="Needs review"></span>' : ''}</div>
+    ${incoming ? '<div class="incoming-label">Handoff awaiting your acceptance</div>' : ''}</button>`;
+}
+
+function renderBlank() {
+  if (D.tickets.length === 0 && !isDemo()) {
+    const sys = D.capabilities.ticketing;
+    return `<section class="blank-workspace">${brandMark(D.brand, 'big-brand')}<h2>Waiting for the first ticket.</h2><p class="blank-text">New tickets arrive by webhook from ${sys ? esc(sys) : 'your ticketing system'}. Point its webhook at <code>/webhooks/${esc(sys || '{ticketing}')}</code> on a public HTTPS address. Each ticket gets an owner on arrival.</p></section>`;
+  }
+  return `<section class="blank-workspace">${brandMark(D.brand, 'big-brand')}<h2>A little breathing room.</h2><p>Select a ticket or explore the team queue.</p></section>`;
+}
+
+function renderTicket(t) {
+  const owner = staff(t.owner), isOwner = !!me() && t.owner === me();
+  const sync = t.sync_error ? `<span class="sync-error" title="${esc(t.sync_error)}">${icon('warning')} Ticketing update pending</span>` : '';
+  const shield = t.account?.source === 'crm' && t.account?.id ? icon('shield') : '';
+  return `<section class="ticket-workspace ${ui.sources ? 'has-sources' : ''}" aria-label="Selected ticket"><div class="ticket-detail">
+    <div class="ticket-header"><div class="ticket-meta"><span class="ticket-id">${esc(t.external_id)}</span><span>·</span>${icon(t.channel === 'Email' ? 'mail' : 'inbox')}<span>${esc(t.channel)}</span><span>·</span><span>${esc(ago(t.created_at, D.now))}</span>${sync}<span class="status-pill ${esc(t.status.toLowerCase())}"><i></i>${esc(t.status)}</span></div>
+    <h2>${esc(t.subject)}</h2>
+    <div class="ticket-people"><span class="customer-avatar">${esc(initialsOf(t.customer_name))}</span><div><b>${esc(t.customer_name)}</b><span>${esc(company(t))}</span></div><div class="owner-info">${avatar(owner, 'small')}<span>Owner <b>${esc(owner.name)}</b></span></div></div></div>
+    <div class="detail-scroll">
+    <section class="account-strip" aria-label="Account context"><div><span>ACCOUNT</span><b>${esc(company(t))} ${shield}</b></div><div><span>PLAN</span><b>${esc(t.tier)}</b></div><div><span>SEATS</span><b>${esc(t.account?.seats ?? '-')}</b></div><div><span>CSM</span><b>${esc(t.account?.csm || '-')}</b></div><button class="icon-button" data-action="account" aria-label="View account details">${icon('external')}</button></section>
+    ${renderRouting(t, isOwner)}
+    <div class="content-tabs" role="tablist"><button role="tab" aria-selected="${ui.tab === 'conversation'}" class="${ui.tab === 'conversation' ? 'active' : ''}" data-action="tab" data-tab="conversation">Conversation <span>${t.messages.length + t.approved.length}</span></button><button role="tab" aria-selected="${ui.tab === 'activity'}" class="${ui.tab === 'activity' ? 'active' : ''}" data-action="tab" data-tab="activity">Activity ${t.history.length ? `<span>${t.history.length}</span>` : ''}</button><span class="private-note">${icon('shield')} Internal AI review stays private</span></div>
+    ${ui.tab === 'activity' ? renderHistory(t) : renderConversation(t) + renderComposer(t, isOwner) + (isDemo() ? renderTicketingLog(t) : '')}
+    </div>
+    <footer class="ticket-footer"><span>${icon('shield')} ${t.pending ? 'Ownership stays with ' + esc(owner.name) + ' until acceptance' : 'Human approval before every reply'}</span><button class="text-button" data-action="resolve" ${!isOwner || t.pending ? 'disabled' : ''}>${t.status === 'Resolved' ? 'Reopen ticket' : 'Mark resolved'} ${icon('check')}</button></footer>
+    </div>${ui.sources ? renderSources(t) : ''}</section>`;
+}
+
+/* ---------------------------------------------------------------- routing */
+
+const fieldsOf = t => ({ inquiry: t.inquiry, skill: t.skill, language: t.language, tier: t.tier });
+const previewKey = (t, f, sp) => JSON.stringify([t.id, t.owner, f, sp]);
+
+function languages(t, f) {
+  const out = [];
+  const add = l => { if (l && !out.includes(l)) out.push(l); };
+  add(f.language); add(t.language);
+  D.team.staff.forEach(s => s.languages.forEach(add));
+  return out;
+}
+
+function fieldSelect(label, name, value, options, disabled) {
+  const opts = options.includes(value) ? options : [value, ...options];
+  return `<label class="reason-select"><span>${label}</span><select aria-label="Routing ${label.toLowerCase()}" data-route-field="${name}" ${disabled ? 'disabled' : ''}>${opts.map(o => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${icon('chevron')}</label>`;
+}
+
+function renderRouting(t, isOwner) {
+  const fields = ui.routeEdit || fieldsOf(t);
+  const dirty = !!ui.routeEdit;
+  const disabled = !isOwner || !!t.pending || t.status === 'Resolved';
+  const skills = D.team.inquiry_types[fields.inquiry] || [fields.skill];
+  const reasons = t.assigned_why.length ? t.assigned_why.map(esc).join(' <span>·</span> ') : 'Assignment reasons';
+  const heading = t.reassigned_by
+    ? `<button class="reassigned-label" data-action="show-history">Reassigned by ${esc(staff(t.reassigned_by).first_name)} ${icon('history')}</button>`
+    : `<span class="automatic-tag">${t.routing_confirmed ? 'Reviewed by rep' : 'Automatically assigned'}</span>`;
+  let lower;
+  if (t.pending) {
+    const p = t.pending;
+    const action = p.to_id === me()
+      ? `<span class="pending-actions"><button class="text-button" data-action="cancel-handoff">Decline</button><button class="primary small-button" data-action="accept-handoff">Accept handoff</button></span>`
+      : isOwner ? '<button class="text-button" data-action="cancel-handoff">Cancel request</button>' : '';
+    lower = `<div class="handoff-pending"><div>${icon('clock')}<span><b>Awaiting ${esc(staff(p.to_id).name)}${p.fallback ? ' · coverage coordination' : ''}</b><small>${esc(p.fields.inquiry)} → ${esc(p.fields.skill)}${p.note ? ' · ' + esc(p.note) : ''}</small></span></div>${action}</div>`;
+  } else if (dirty) {
+    const key = previewKey(t, fields, ui.specialist);
+    const r = ui.previewKey === key ? ui.preview : null;
+    let dest;
+    if (!r) dest = `<div class="destination-heading"><div><span>SUGGESTED RECIPIENT</span><b>Finding the right teammate…</b></div></div>`;
+    else if (r.error) dest = `<div class="destination-heading"><div><span>NO PREVIEW</span><b>${esc(r.error)}</b></div></div>`;
+    else {
+      const p = staff(r.person.id);
+      dest = `<div class="destination-heading">${avatar(p, 'small')}<div><span>${r.fallback ? 'COVERAGE COORDINATION' : 'SUGGESTED RECIPIENT'}</span><b>${esc(r.person.name)} <small>${esc(r.person.role)}</small></b></div><span class="destination-load">${p.load ?? 0} active</span></div><p>${esc(r.why.join(' · '))}</p>`;
+    }
+    lower = `<div class="reassign-preview" aria-live="polite">${dest}<label class="specialist-check"><input id="specialist-only" type="checkbox" ${ui.specialist ? 'checked' : ''}> Require a specialist</label>
+      <input class="handoff-note" id="handoff-note" placeholder="Add a handoff note (optional)" value="${esc(ui.note)}" aria-label="Handoff note" maxlength="2000">
+      <div class="reassign-actions"><span>Current owner stays responsible until accepted.</span><button class="text-button" data-action="cancel-routing">Cancel</button><button class="primary small-button" data-action="reassign" ${r && !r.error ? '' : 'disabled'}>Reassign ${icon('arrow')}</button></div></div>`;
+  } else {
+    const label = t.routing_confirmed ? 'Inquiry reviewed' : t.confidence != null ? `Inquiry suggestion · ${esc(t.confidence)}% confidence` : 'No AI suggestion · defaults applied';
+    lower = `<div class="classification-review"><span>${icon('spark')} ${label}${t.needs_review && !t.routing_confirmed ? '<b class="needs-review-text">Needs review</b>' : ''}</span><button class="text-button" data-action="confirm-routing" ${disabled || t.routing_confirmed ? 'disabled' : ''}>${t.routing_confirmed ? 'Confirmed' : `Confirm inquiry ${icon('check')}`}</button></div>`;
+  }
+  return `<section class="routing-card" aria-label="Assignment reasons"><div class="routing-heading"><span class="routing-title">${icon('arrow')} ${isOwner ? 'Why assigned to me?' : `Why assigned to ${esc(staff(t.owner).first_name)}?`}</span>${heading}</div>
+    <p class="routing-help">${isOwner ? 'Review the reasons. Change a category to find the right teammate.' : 'Assignment reasons for ' + esc(staff(t.owner).name) + '.'}</p>
+    <div class="reason-chips">${fieldSelect('Inquiry', 'inquiry', fields.inquiry, Object.keys(D.team.inquiry_types), disabled)}${fieldSelect('Skill', 'skill', fields.skill, skills, disabled)}${fieldSelect('Language', 'language', fields.language, languages(t, fields), disabled)}${fieldSelect('Plan', 'tier', fields.tier, D.team.tiers, disabled)}</div>
+    <div class="routing-bottom"><button class="operational-reason" data-action="routing-info" aria-label="Why this ticket was assigned: show all reasons">${icon('check')} ${reasons} ${icon('chevron')}</button>${!dirty && !disabled ? `<button class="text-button" data-action="specialist">Specialist handoff ${icon('arrow')}</button>` : ''}</div>
+    ${lower}
+    <div class="priority-review"><label>Response priority <select id="priority" aria-label="Response priority" ${disabled ? 'disabled' : ''}>${D.team.priorities.map(p => `<option value="${esc(p)}" ${t.priority === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label><span>${t.priority_confirmed ? 'Reviewed by rep' : 'AI suggestion · awaiting review'}</span><button class="text-button" data-action="confirm-priority" ${disabled || t.priority_confirmed ? 'disabled' : ''}>${t.priority_confirmed ? 'Confirmed' : 'Confirm priority'}</button></div></section>`;
+}
+
+let previewSeq = 0;
+function ensurePreview(t) {
+  if (!ui.routeEdit || t.pending) return;
+  const key = previewKey(t, ui.routeEdit, ui.specialist);
+  if (ui.previewKey === key) return;
+  ui.previewKey = key;
+  ui.preview = null;
+  const seq = ++previewSeq;
+  api('POST', `/api/tickets/${enc(t.id)}/route-preview`, { fields: ui.routeEdit, specialist: ui.specialist })
+    .then(r => { if (seq === previewSeq) { ui.preview = r; render(); } })
+    .catch(e => { if (seq === previewSeq) { ui.preview = { error: e.message }; render(); } });
+}
+
+function resetRouting() { ui.routeEdit = null; ui.specialist = false; ui.note = ''; ui.preview = null; ui.previewKey = ''; }
+
+/* ----------------------------------------------------------- conversation */
+
+function sourceNumbers(sources) {
+  const nums = new Map();
+  sources.forEach(s => { const k = `${s.article_id}|${s.passage}`; if (!nums.has(k)) nums.set(k, nums.size + 1); });
+  return nums;
+}
+
+function renderApproved(t, r) {
+  const who = staff(r.actor);
+  const nums = sourceNumbers(r.sources);
+  const seen = new Set();
+  const sources = r.sources.filter(s => { const k = `${s.article_id}|${s.passage}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  let status;
+  if (isDemo()) status = `<div class="note-status ok">${icon('shield')} Approved in the demo. Nothing was sent.</div>`;
+  else if (r.note_ref) status = `<div class="note-status ok">${icon('note')} Saved as an internal note on the ticket. Send it from your ticketing tool.</div>`;
+  else status = `<div class="note-status error">${icon('warning')} <span>${r.note_error ? 'The internal note was not saved: ' + esc(r.note_error) : 'The internal note has not been saved yet.'}</span><button class="secondary small-button" data-action="retry-note">${icon('reset')} Retry internal note</button></div>`;
+  return `<article class="message rep-message"><div class="message-heading">${avatar(who, 'small')}<b>${esc(who.name)}</b><span class="sent-tag">${icon('check')} Approved</span><span class="message-time">${esc(fmt.stamp(r.time, D.now))}</span></div>
+    <div class="message-text">${multiline(r.body)}</div>
+    ${sources.length ? `<div class="approved-sources"><span class="approved-sources-label">${icon('book')} Sources</span><ol>${sources.map(s => `<li><button class="approved-source" data-action="open-article" data-article="${esc(s.article_id)}" data-quote="${esc(s.passage)}"><span class="citation-marker citation-${(nums.get(`${s.article_id}|${s.passage}`) - 1) % 3}">${nums.get(`${s.article_id}|${s.passage}`)}</span><span><b>${esc(s.title || s.article_id)}</b>${s.quote ? `<q>${esc(s.quote)}</q>` : ''}</span></button></li>`).join('')}</ol></div>` : ''}
+    ${status}</article>`;
+}
+
+function renderConversation(t) {
+  const initials = esc(initialsOf(t.customer_name));
+  const msgs = t.messages.map(m => m.sender === 'rep'
+    ? `<article class="message rep-message"><div class="message-heading"><b>Representative</b><span class="message-time">${esc(fmt.stamp(m.time, D.now))}</span></div><div class="message-text">${multiline(m.text)}</div></article>`
+    : `<article class="message customer-message"><div class="message-heading"><span class="customer-avatar">${initials}</span><b>${esc(t.customer_name)}</b><span class="message-time">${esc(fmt.stamp(m.time, D.now))}</span></div><div class="message-text">${multiline(m.text)}</div></article>`);
+  return `<section class="conversation" aria-label="Customer conversation">${msgs.join('')}${t.approved.map(r => renderApproved(t, r)).join('')}</section>`;
+}
+
+const HISTORY = {
+  requested: h => `requested a handoff to ${esc(staff(h.to_id).name)}`,
+  accepted: () => 'accepted the handoff',
+  cancelled: () => 'cancelled the handoff',
+  routing: () => 'confirmed the inquiry',
+  priority: h => (h.before ? 'changed the priority' : 'confirmed the priority'),
+  approved: () => 'approved a reply',
+  resolved: () => 'resolved the ticket',
+  reopened: () => 'reopened the ticket',
+  regenerated: () => 'regenerated the draft',
+};
+const SYSTEM_TITLES = { assigned: 'Ticket assigned', sync: 'Ticketing system', note: 'Internal note', draft: 'Reply draft' };
+
+function renderHistory(t) {
+  const items = t.history.slice().reverse().map(h => {
+    let title, text = h.text;
+    if (h.type === 'assigned') { title = h.to_id ? `Ticket assigned to ${esc(staff(h.to_id).name)}` : esc(h.text); text = h.to_id ? 'Automatic assignment from account, language, inquiry and shift records.' : ''; }
+    else if (h.actor === 'system' || !HISTORY[h.type]) title = esc(SYSTEM_TITLES[h.type] || h.type);
+    else { title = `${esc(staff(h.actor).name)} ${HISTORY[h.type](h)}`; if (text.toLowerCase() === HISTORY[h.type](h).toLowerCase()) text = ''; }
+    const change = h.before && h.after ? `<br><span>${esc(h.before)} → ${esc(h.after)}</span>` : h.after ? `<br><span>Now ${esc(h.after)}</span>` : '';
+    return `<div class="activity-item"><span class="activity-dot ${['accepted', 'approved'].includes(h.type) ? 'green' : ''}"></span><div><b>${title}</b>${text || change ? `<p>${esc(text)}${change}</p>` : ''}<small>${esc(fmt.stamp(h.time, D.now))}</small></div></div>`;
+  });
+  return `<section class="activity-section"><h3>Ticket activity</h3><p class="section-caption">Who changed what, and why.</p>${items.join('') || '<p class="section-caption">No activity yet.</p>'}</section>`;
+}
+
+function renderComposer(t, isOwner) {
+  if (t.status === 'Resolved') return `<div class="resolved-notice">${icon('check')} This ticket is resolved. Reopen it to continue the conversation.</div>`;
+  const hasDraft = t.draft.length > 0;
+  const refs = new Set(t.draft.filter(cited).map(b => b.article_id));
+  const replied = t.approved.length > 0;
+  const recheck = t.draft.some(b => b.needs_recheck);
+  const canDraft = D.capabilities.model && D.capabilities.kb;
+  const viewer = me();
+  const readOnly = !isOwner
+    ? `<div class="read-only-notice">Viewing ${esc(staff(t.owner).name)}’s ticket. ${t.pending?.to_id === viewer && viewer ? 'Accept the handoff to reply.' : 'Switch to the owner to edit and approve.'}</div>` : '';
+  const body = hasDraft
+    ? t.draft.map((b, i) => `<div class="draft-paragraph ${ui.sources && ui.sourceIndex === i ? 'source-selected' : ''}" data-paragraph="${i}"><textarea data-draft-index="${i}" aria-label="Reply paragraph ${i + 1}" ${!isOwner ? 'readonly' : ''} maxlength="5000">${esc(b.text)}</textarea>${cited(b) ? `<button class="citation-marker citation-${i % 3} ${b.needs_recheck ? 'needs-recheck' : ''}" data-action="citation" data-index="${i}" title="${b.needs_recheck ? 'Edited claim: recheck the source' : 'Show supporting quote'}" aria-label="Show source ${i + 1}">${i + 1}</button>` : ''}${b.needs_recheck ? '<span class="recheck-label">Edited · recheck source</span>' : ''}</div>`).join('')
+      + `<textarea id="closing" class="closing-input" aria-label="Reply sign-off" ${!isOwner ? 'readonly' : ''} maxlength="2000">${esc(t.closing)}</textarea>`
+    : `<textarea id="manual-reply" class="manual-input" placeholder="Write your reply here…" aria-label="Manual reply" ${!isOwner ? 'readonly' : ''} maxlength="20000">${esc(t.manual)}</textarea>`;
+  const status = recheck ? 'Edited claims need a source recheck' : hasDraft ? (isDemo() ? 'Grounded in the demo knowledge base' : 'Grounded in your knowledge base') : 'Written and approved by you';
+  const regen = canDraft ? `<button class="text-button" data-action="regenerate" ${!isOwner ? 'disabled' : ''}>${icon('reset')} ${hasDraft ? 'Regenerate' : 'Get AI draft'}</button>` : '';
+  const hint = recheck ? 'Recheck the edited claims in the sources panel before approving.'
+    : isDemo() ? 'Approval is recorded in the demo. Nothing is sent.' : 'Approval saves the reply as an internal note. Send it from your ticketing tool.';
+  return `<section class="composer ${!hasDraft ? 'manual-composer' : ''}" aria-label="Reply composer"><div class="composer-top"><div>${icon(hasDraft ? 'spark' : 'mail')}<b>${hasDraft ? 'AI reply draft' : replied ? 'Write a follow-up' : 'Your reply'}</b>${hasDraft ? '<span class="draft-badge">For your review</span>' : ''}</div>${refs.size ? `<button class="sources-toggle ${ui.sources ? 'active' : ''}" data-action="sources" aria-expanded="${ui.sources}">${icon('book')} ${refs.size} ${refs.size === 1 ? 'source' : 'sources'}</button>` : ''}</div>
+    ${!hasDraft && t.unsupported && !replied ? `<div class="unsupported-notice">${icon('book')}<div><b>No supporting answer found</b><p>The knowledge base does not cover this specific request. Write a reply or bring in a specialist.</p></div></div>` : ''}
+    ${readOnly}<div class="reply-recipient"><span>To</span> ${esc(t.customer_name)} <small>&lt;${esc(t.customer_email)}&gt;</small></div>
+    <div class="draft-body">${body}</div>
+    <div class="composer-status"><span id="source-status">${icon('shield')} ${status}</span>${regen}</div>
+    <div class="composer-actions"><span id="approve-hint">${hint}</span><button class="primary send-button" data-action="approve" ${!isOwner || recheck ? 'disabled' : ''}>${icon('check')} Approve</button></div></section>`;
+}
+
+function renderTicketingLog(t) {
+  const entries = (D.demo?.ticketing_log?.[t.id] || []).slice().reverse();
+  const items = entries.map(e => {
+    const p = e.payload || {};
+    if (e.kind === 'private_note') {
+      return `<li><div class="log-head">${icon('note')}<b>Private note added</b><small>${esc(fmt.stamp(e.time, D.now))}</small></div><details><summary>Show note text</summary><pre>${esc(p.text)}</pre></details></li>`;
+    }
+    const parts = [`Assignee: ${p.owner ? esc(p.owner) : 'not mapped to a ticketing account'}`, `Inquiry type: ${esc(p.inquiry)}`, `Priority: ${esc(p.priority)}`];
+    return `<li><div class="log-head">${icon('arrow')}<b>Ticket fields updated</b><small>${esc(fmt.stamp(e.time, D.now))}</small></div><p>${parts.join(' · ')}</p></li>`;
+  });
+  return `<section class="ticketing-log" aria-label="Ticketing system (simulated)"><div class="ticketing-log-heading">${icon('plug')}<b>Ticketing system (simulated)</b><span>What the desk would write back to this ticket</span></div>${items.length ? `<ol>${items.join('')}</ol>` : '<p class="ticketing-log-empty">Nothing written back yet. Routing changes, priority changes and approvals appear here.</p>'}</section>`;
+}
+
+/* ---------------------------------------------------------------- sources */
+
+function ensureArticles(t) {
+  if (!ui.sources && !t.draft.length) return;
+  for (const b of t.draft) if (cited(b) && !articles.has(b.article_id)) loadArticle(b.article_id).then(() => render(), () => render());
+}
+
+async function loadArticle(id) {
+  const cur = articles.get(id);
+  if (cur && cur !== 'loading') return cur;
+  if (cur === 'loading') return new Promise(res => setTimeout(() => res(loadArticle(id)), 150));
+  articles.set(id, 'loading');
+  try {
+    const a = await api('GET', `/api/articles/${enc(id)}`);
+    articles.set(id, a);
+    return a;
+  } catch (e) {
+    articles.set(id, 'missing');
+    throw e;
+  }
+}
+
+function renderSources(t) {
+  const close = `<button class="icon-button" data-action="close-sources" aria-label="Close sources">${icon('close')}</button>`;
+  const blocks = t.draft.map((b, i) => [b, i]).filter(([b]) => cited(b));
+  if (!blocks.length) return `<aside class="sources-panel" aria-label="Knowledge base sources"><div class="sources-heading"><h3>Sources</h3>${close}</div><div class="empty-state">${icon('book')}<p>No cited draft is currently open.</p></div></aside>`;
+  const isOwner = t.owner === me();
+  const cards = blocks.map(([b, i]) => {
+    const a = articles.get(b.article_id);
+    const recheck = b.needs_recheck && isOwner
+      ? `<div class="source-recheck"><p>Your reply changed. Verify that this quote still supports it.</p>${b.recheck_note ? `<p class="recheck-note">${icon('spark')} <span><b>AI check, advisory:</b> ${esc(b.recheck_note)}</span></p>` : ''}<div class="source-recheck-actions">${D.capabilities.model ? `<button class="secondary" data-action="ask-recheck" data-index="${i}">${icon('spark')} Ask AI to recheck</button>` : ''}<button class="secondary" data-action="mark-checked" data-index="${i}">${icon('check')} I checked this claim</button></div></div>`
+      : '';
+    let inner;
+    if (!a || a === 'loading') inner = `<div class="source-article-meta">${esc(b.article_id)}</div><p class="source-loading">Loading the source…</p>`;
+    else if (a === 'missing') inner = `<div class="source-article-meta">${esc(b.article_id)}</div><p class="source-loading">This article could not be loaded from the knowledge base.</p>`;
+    else {
+      const q = a.passages[b.passage];
+      inner = `<div class="source-article-meta">${esc(a.id)}${a.section ? ` <span>·</span> ${esc(a.section)}` : ''}</div><h4>${esc(a.title)}</h4>
+        <button class="quote-button" aria-label="Highlight reply passage ${i + 1}" data-action="highlight-claim" data-index="${i}"><blockquote>“${esc(q ? q.text : 'This passage is no longer in the article.')}”</blockquote></button>
+        ${a.updated ? `<div class="source-updated">Reviewed ${esc(a.updated)}</div>` : ''}<button class="article-link" data-action="open-article" data-article="${esc(a.id)}" data-quote="${esc(b.passage)}">Read full article ${icon('external')}</button>`;
+    }
+    return `<article class="source-card citation-${i % 3} ${ui.sourceIndex === i ? 'active' : ''}" id="source-card-${i}"><button class="source-claim" data-action="highlight-claim" data-index="${i}"><span class="citation-marker">${i + 1}</span><span>PASSAGE ${i + 1}</span>${icon('arrow')}</button>${inner}${recheck}</article>`;
+  });
+  const kb = isDemo() ? 'Maintained knowledge base <span class="mock-kb">DEMO</span>' : `Knowledge base <span class="mock-kb">${esc(String(D.capabilities.kb || '').toUpperCase())}</span>`;
+  return `<aside class="sources-panel" aria-label="Knowledge base sources"><div class="sources-heading"><div><p class="eyebrow">CHECK THE ANSWER</p><h3>Supporting sources</h3></div>${close}</div>
+    <p class="source-intro">Each number connects a reply passage to the exact supporting quote.</p><div class="kb-health"><span class="live-dot"></span> ${kb}</div>
+    <div class="source-cards">${cards.join('')}</div><div class="source-bottom">${icon('shield')} Source markers stay internal. Open a full article to review its context.</div></aside>`;
+}
+
+/* ------------------------------------------------------------------ team */
+
+function renderTeam() {
+  const active = D.tickets.filter(t => t.status !== 'Resolved');
+  const pending = active.filter(t => t.pending);
+  const urgent = active.filter(t => dueSoon(t) && !t.approved.length);
+  const zone = String(D.team.timezone).split('/').pop().replace(/_/g, ' ');
+  const rows = D.team.staff.map(s => {
+    const focus = s.skills.slice(0, 2).join(', ') || s.qualifications.join(', ') || 'Coverage & triage';
+    const incoming = incomingFor(s.id).length;
+    return `<tr><td><button class="person-button" data-action="view-rep" data-id="${esc(s.id)}" title="Work as ${esc(s.name)}">${avatar(s)}<span><b>${esc(s.name)}</b><small>${esc(s.role)}</small></span></button></td><td>${esc(focus)}</td><td>${esc(s.languages.slice(0, 2).join(', '))}</td><td><span class="shift-status ${s.available ? '' : 'off'}"><i></i>${esc(s.shift || 'Any time')}${s.available ? '' : ' · off shift'}</span></td><td><div class="load-indicator"><span style="width:${Math.min(90, Number(s.load) * 16)}px"></span><b>${esc(s.load)}</b></div></td><td>${incoming || '-'}</td></tr>`;
+  }).join('');
+  return `<section class="team-page"><div class="team-page-heading"><div><p class="eyebrow">THE BIG PICTURE</p><h1>A clear view of the team.</h1><p>Every ticket owned. Every handoff visible.</p></div><span class="snapshot">${icon('clock')} ${esc(isDemo() ? D.now_label : 'Updated ' + fmt.time(D.now))}</span></div>
+    <div class="stats-grid"><article><span>Active tickets</span><b>${active.length}</b><small>Across all representatives</small></article><article><span>Waiting for acceptance</span><b>${pending.length}</b><small>Original owner stays accountable</small></article><article><span>Needs a response soon</span><b class="${urgent.length ? 'red-text' : ''}">${urgent.length}</b><small>Under 30 minutes or overdue</small></article><article><span>Unowned tickets</span><b class="green-text">${active.filter(t => !t.owner).length}</b><small>Ownership is always retained</small></article></div>
+    <div class="team-section-heading"><h2>People & workload</h2><span>Select a person to work as them</span></div>
+    <div class="team-table-wrap"><table class="team-table"><thead><tr><th>Representative</th><th>Focus</th><th>Languages</th><th>Shift · ${esc(zone)}</th><th>Active tickets</th><th>Incoming</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="team-bottom-note">${icon('shield')} ${isDemo() ? 'Demo queue counts. These are simulated interactions, not measured results.' : 'Counts come from the tickets in this desk. Availability follows the shifts in the team file.'}</div></section>`;
+}
+
+/* --------------------------------------------------------------- settings */
+
+const hex6 = v => { const m = /^#([0-9a-f]{3})$/i.exec(v || ''); return m ? '#' + m[1].split('').map(c => c + c).join('') : (v || '#000000'); };
+
+function brandForm() {
+  if (!ui.brandForm) ui.brandForm = { product_name: D.brand.product_name, company_name: D.brand.company_name, colors: { ...D.brand.colors } };
+  return ui.brandForm;
+}
+
+function renderSettings() {
+  const b = D.brand, f = brandForm(), c = D.capabilities;
+  const colorKeys = Object.keys(f.colors).length ? Object.keys(f.colors) : Object.keys(COLOR_LABELS);
+  const previewVars = colorKeys.map(k => `--${k}:${hex6(f.colors[k] || '#000000')}`).join(';');
+  const previewName = f.company_name || f.product_name || 'Your product';
+  const logo = ui.brandFile ? ui.brandFile.url : b.logo_url;
+  const mark = logo ? `<span class="brand-mark has-logo"><img src="${esc(logo)}" alt=""></span>` : `<span class="brand-mark">${esc(previewName.charAt(0).toUpperCase())}</span>`;
+  const conn = [
+    ['Mode', isDemo() ? 'Demo, with simulated connectors' : 'Live'],
+    ['Ticketing system', c.ticketing || 'Not configured'],
+    ['CRM', c.crm || 'Not configured'],
+    ['Knowledge base', c.kb || 'Not configured'],
+    ['AI model', c.model ? 'Configured' : 'Not configured. Replies are written manually.'],
+  ];
+  return `<section class="team-page settings-page"><div class="team-page-heading"><div><p class="eyebrow">SETTINGS</p><h1>Make the desk your own.</h1><p>Brand kit and connections for this desk.</p></div></div>
+  <div class="settings-grid">
+  <article class="settings-card"><div class="settings-card-heading"><h2>Brand kit</h2><span class="settings-tag">${b.source === 'uploaded' ? 'Your brand' : 'Default brand'}</span></div>
+    <div class="brand-preview" style="${esc(previewVars)}" aria-label="Brand preview"><div class="brand-preview-nav">${mark}<span>${esc(previewName)}${f.company_name ? `<small>${esc(f.product_name)}</small>` : ''}</span></div><div class="brand-preview-body"><span class="brand-preview-chip">My tickets <i>4</i></span><span class="brand-preview-row"><b>Example ticket</b><small>2h 10m to respond</small></span><span class="primary small-button" aria-hidden="true">${icon('check')} Approve</span></div></div>
+    <form id="brand-form" class="brand-form">
+      <div class="form-row"><label for="brand-product">Product name</label><input id="brand-product" name="product_name" maxlength="60" value="${esc(f.product_name)}" required></div>
+      <div class="form-row"><label for="brand-company">Company name <small>optional</small></label><input id="brand-company" name="company_name" maxlength="60" value="${esc(f.company_name)}"></div>
+      <fieldset class="color-grid"><legend>Colours</legend>${colorKeys.map(k => `<label class="color-field"><input type="color" data-color-key="${esc(k)}" value="${esc(hex6(f.colors[k]))}" aria-label="${esc(COLOR_LABELS[k] || k)} colour"><span>${esc(COLOR_LABELS[k] || k)}<small>${esc(hex6(f.colors[k]))}</small></span></label>`).join('')}</fieldset>
+      <div class="form-row"><label for="brand-logo">Logo</label><input id="brand-logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"><small class="form-hint">PNG, JPEG, WebP or SVG, up to 512 KB. SVG files are cleaned of scripts and external links.${ui.brandFile ? `<br>Selected: <b>${esc(ui.brandFile.file.name)}</b>` : ''}</small></div>
+      <div class="form-actions"><button type="button" class="secondary" data-action="brand-reset" ${b.source === 'default' ? 'disabled' : ''}>${icon('reset')} Reset to default brand</button><button type="button" class="text-button" data-action="brand-discard">Discard changes</button><button type="submit" class="primary">${icon('upload')} Save brand kit</button></div>
+    </form></article>
+  <article class="settings-card"><div class="settings-card-heading"><h2>Connections</h2><span class="settings-tag">Read only</span></div>
+    <dl class="connections">${conn.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <p class="settings-note">${icon('plug')} Connections are set with environment variables when the desk starts. ${isDemo() ? 'Demo mode uses simulated connectors and makes no network calls.' : 'Real webhooks need a public HTTPS address.'}</p>
+    <p class="settings-note">${icon('shield')} Signed in as <b>${esc(D.me.user || '')}</b>. Working as <b>${esc(me() ? staff(me()).name : 'nobody yet')}</b>.</p></article>
+  </div></section>`;
+}
+
+async function saveBrand() {
+  const f = brandForm();
+  if (!String(f.product_name || '').trim()) { toast('Enter a product name.'); return; }
+  const data = new FormData();
+  data.append('product_name', f.product_name.trim());
+  data.append('company_name', String(f.company_name || '').trim());
+  data.append('colors', JSON.stringify(f.colors));
+  if (ui.brandFile) data.append('logo', ui.brandFile.file, ui.brandFile.file.name);
+  if (busy) return;
+  busy = true;
+  try {
+    D.brand = await api('POST', '/api/brand', data);
+    clearBrandForm();
+    applyBrand(D.brand);
+    render();
+    toast('Brand kit saved.');
+  } catch (e) { toast(e.message); } finally { busy = false; }
+}
+
+function clearBrandForm() {
+  if (ui.brandFile) URL.revokeObjectURL(ui.brandFile.url);
+  ui.brandForm = null;
+  ui.brandFile = null;
+}
+
+function pickLogo(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!LOGO_TYPES.includes(file.type) && !['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(ext)) { toast('The logo must be a PNG, JPEG, WebP or SVG image.'); input.value = ''; return; }
+  if (file.size > MAX_LOGO) { toast('The logo must be at most 512 KB.'); input.value = ''; return; }
+  if (ui.brandFile) URL.revokeObjectURL(ui.brandFile.url);
+  ui.brandFile = { file, url: URL.createObjectURL(file) };
+  render();
+}
+
+/* ------------------------------------------------------------------ modal */
+
+let returnFocus = null;
+function showModal(title, body, actions = '') {
+  const root = $('#modal-root');
+  if (!root.children.length) returnFocus = document.activeElement;
+  root.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-heading"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close-modal" aria-label="Close dialog">${icon('close')}</button></div>${body}${actions ? `<div class="modal-actions">${actions}</div>` : ''}</section></div>`;
+  (root.querySelector('.modal-actions .primary') || root.querySelector('button'))?.focus();
+}
+function closeModal() {
+  const root = $('#modal-root');
+  if (!root.children.length) return;
+  root.innerHTML = '';
+  if (returnFocus?.isConnected) returnFocus.focus();
+  returnFocus = null;
+}
+const modalOpen = () => $('#modal-root').children.length > 0;
+
+async function articleModal(id, quote) {
+  let a;
+  try { a = await loadArticle(id); } catch (e) { toast(e.message); return; }
+  const q = Number(quote);
+  const words = a.passages.reduce((n, p) => n + p.text.split(/\s+/).length, 0);
+  const url = a.url && safeUrl(a.url);
+  showModal(a.title, `<div class="article-modal-meta">${esc(a.id)}${a.section ? ' · ' + esc(a.section) : ''} · ${Math.max(1, Math.round(words / 200))} min read${a.updated ? `<br>Reviewed ${esc(a.updated)}` : ''}${isDemo() ? ' · Demo knowledge base article' : ''}${url ? `<br><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in the knowledge base ${icon('external')}</a>` : ''}</div>
+    <div class="article-body">${a.passages.map((p, i) => `<section class="${i === q ? 'quoted-section' : ''}" ${i === q ? 'id="quoted-section"' : ''}><h3>${esc(p.heading)}</h3><p>${esc(p.text)}</p>${i === q ? '<small>Quoted in this reply</small>' : ''}</section>`).join('')}</div>`);
+  requestAnimationFrame(() => $('#quoted-section')?.scrollIntoView({ block: 'nearest' }));
+}
+
+/* ------------------------------------------------------------------ toast */
+
+let toastTimer;
+function toast(message) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 4600);
+}
+
+/* ---------------------------------------------------------------- actions */
+
+function resizeDrafts() {
+  $$('.draft-body textarea').forEach(el => { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, el.id === 'manual-reply' ? 130 : 0) + 'px'; });
+}
+
+function goView(view) {
+  ui.view = view;
+  ui.search = '';
+  ui.filter = 'active';
+  resetRouting();
+  render();
+}
+
+function selectTicket(id) {
+  if (ui.selected && ui.selected !== id) flush(ui.selected);
+  ui.selected = id;
+  resetRouting();
+  ui.sourceIndex = 0;
+  ui.tab = 'conversation';
+  render();
+}
+
+async function workAs(id, { view } = {}) {
+  if (!id || busy) return;
+  if (!(await flushAll())) return;
+  busy = true;
+  try {
+    await api('POST', '/api/me', { staff_id: id });
+    resetRouting();
+    if (view) { ui.view = view; ui.search = ''; ui.filter = 'active'; }
+    await refresh();
+    const incoming = incomingFor(id)[0];
+    if (incoming && ['mine', 'all', 'attention'].includes(ui.view)) { ui.selected = incoming.id; render(); }
+    toast(`Working as ${staff(id).name}.`);
+  } catch (e) { toast(e.message); await refresh().catch(() => {}); } finally { busy = false; }
+}
+
+const tpath = (t, action) => `/api/tickets/${enc(t.id)}/${action}`;
+
+async function handle(action, el) {
+  const t = ticket();
+  switch (action) {
+    case 'home': goView('mine'); break;
+    case 'nav': goView(el.dataset.view); break;
+    case 'refresh': refresh().catch(e => toast(e.message)); break;
+    case 'reload': window.location.reload(); break;
+    case 'clear-filters': ui.search = ''; ui.filter = 'all'; render(); break;
+    case 'select-ticket': selectTicket(el.dataset.id); break;
+    case 'tab': ui.tab = el.dataset.tab; render(); break;
+    case 'sources': ui.sources = !ui.sources; render(); break;
+    case 'close-sources': ui.sources = false; render(); break;
+    case 'citation': case 'highlight-claim':
+      ui.sources = true; ui.sourceIndex = Number(el.dataset.index); render();
+      requestAnimationFrame(() => {
+        $(`#source-card-${ui.sourceIndex}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        $(`[data-paragraph="${ui.sourceIndex}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+      break;
+    case 'open-article': articleModal(el.dataset.article, el.dataset.quote); break;
+    case 'close-modal': closeModal(); break;
+    case 'show-history': ui.tab = 'activity'; render(); break;
+    case 'account': {
+      const a = t.account || {};
+      const source = a.source === 'crm' ? `Structured account record · ${esc(isDemo() ? 'demo CRM' : D.capabilities.crm || 'CRM')}` : 'No account was found in the CRM. The default plan applies.';
+      showModal('Trusted account details', `<div class="account-modal"><p>${icon('shield')} ${source}</p><dl><dt>Account</dt><dd>${esc(a.company || '-')}</dd><dt>Account ID</dt><dd>${esc(a.id || '-')}</dd><dt>Plan</dt><dd>${esc(a.tier || D.team.default_tier)}</dd><dt>Seats</dt><dd>${esc(a.seats ?? '-')}</dd><dt>CSM</dt><dd>${esc(a.csm || '-')}</dd><dt>Contact</dt><dd>${esc(t.customer_name)}<br>${esc(t.customer_email)}</dd></dl><small>Plan and language corrections in the routing card are ticket-level overrides; they do not modify the account record.</small></div>`);
+      break;
+    }
+    case 'routing-info': {
+      const owner = staff(t.owner);
+      const restricted = Object.keys(D.team.restricted || {});
+      const list = restricted.length > 1 ? restricted.slice(0, -1).join(', ') + ' and ' + restricted.at(-1) : restricted.join('');
+      showModal('How this assignment works', `<div class="explanation"><p><b>${esc(owner.name)}</b> owns this ticket for these reasons:</p><ul class="why-list">${t.assigned_why.map(r => `<li>${icon('check')}<span>${esc(r)}</span></li>`).join('') || '<li><span>No reasons were recorded.</span></li>'}</ul>
+        <p>Eligibility is checked before workload: language, shift, inquiry type and skill${list ? `, and ${esc(list)} follow their restricted paths first` : ''}. Among eligible teammates, the one with the fewest active tickets is chosen.</p>
+        <p>When no teammate meets the requirements, a supervisor coordinates qualified coverage. A request stays with its original owner until accepted.</p>
+        <small>${isDemo() ? 'Demo mode: availability and workloads come from the frozen demo snapshot.' : `Shifts are read in ${esc(D.team.timezone)}.`}</small></div>`);
+      break;
+    }
+    case 'specialist': ui.routeEdit = fieldsOf(t); ui.specialist = true; render(); break;
+    case 'cancel-routing': resetRouting(); render(); break;
+    case 'reassign': {
+      if (!(await flushAll())) return;
+      const fields = ui.routeEdit || fieldsOf(t), specialist = ui.specialist, note = ui.note;
+      const r = await mutate(tpath(t, 'handoff'), { fields, specialist, note }, { success: x => `Handoff requested from ${staff(x.pending?.to_id).name}. You stay the owner until they accept.` });
+      if (r) { resetRouting(); render(); }
+      break;
+    }
+    case 'accept-handoff':
+      if (!(await flushAll())) return;
+      await mutate(tpath(t, 'handoff/accept'), undefined, { reload: true, success: x => `Handoff accepted. You now own ${x.external_id}.` });
+      break;
+    case 'cancel-handoff': await mutate(tpath(t, 'handoff/cancel'), undefined, { reload: true, success: 'Handoff cancelled. Ownership unchanged.' }); break;
+    case 'confirm-routing': await mutate(tpath(t, 'confirm-routing'), undefined, { success: 'Inquiry confirmed.' }); break;
+    case 'confirm-priority': await mutate(tpath(t, 'confirm-priority'), undefined, { success: 'Priority confirmed.' }); break;
+    case 'resolve':
+      if (!(await flushAll())) return;
+      await mutate(tpath(t, t.status === 'Resolved' ? 'reopen' : 'resolve'), undefined, { reload: true, success: x => (x.status === 'Resolved' ? 'Ticket resolved.' : 'Ticket reopened.') });
+      break;
+    case 'approve':
+      if (!(await flushAll())) return;
+      ui.sources = false;
+      await mutate(tpath(t, 'approve'), undefined, {
+        success: x => (isDemo() ? 'Approved in the demo. Nothing was sent.' : x.note_pending ? 'Approved. The internal note could not be saved yet: retry it from the conversation.' : 'Approved. Saved as an internal note on the ticket.'),
+      });
+      break;
+    case 'retry-note': await mutate(tpath(t, 'retry-note'), undefined, { success: x => (x.note_pending ? 'The internal note still could not be saved.' : 'Saved as an internal note on the ticket.') }); break;
+    case 'mark-checked': {
+      if (!(await flushAll())) return;
+      await mutate(tpath(t, `draft/${Number(el.dataset.index)}/checked`), undefined, { success: 'Source recheck recorded. You still approve the final reply.' });
+      break;
+    }
+    case 'ask-recheck': {
+      if (!(await flushAll())) return;
+      toast('Asking the AI model to compare the claim with its source…');
+      await mutate(tpath(t, `draft/${Number(el.dataset.index)}/recheck`), undefined, { success: 'AI check added. It is advisory: confirm the claim yourself.' });
+      break;
+    }
+    case 'regenerate':
+      showModal(t.draft.length ? 'Replace this reply?' : 'Get an AI draft?', `<div class="explanation"><p>${t.draft.length || t.manual ? 'Regenerating replaces your current reply, including your edits, with a new draft from the knowledge base.' : 'The AI drafts a reply from the knowledge base. Every claim cites its source.'} Routing decisions and approved replies are kept.</p></div>`,
+        `<button class="secondary" data-action="close-modal">Keep editing</button><button class="primary" data-action="confirm-regenerate">${t.draft.length ? 'Replace draft' : 'Get AI draft'}</button>`);
+      break;
+    case 'confirm-regenerate': {
+      closeModal();
+      clearTimeout(saveTimers.get(t.id));
+      await saveChain.catch(() => {});
+      unsent.delete(t.id);
+      ui.sourceIndex = 0;
+      await mutate(tpath(t, 'regenerate'), undefined, { success: x => (x.draft.length ? 'New draft ready for your review.' : 'No supporting answer was found. Write the reply or hand off to a specialist.') });
+      break;
+    }
+    case 'view-rep': workAs(el.dataset.id, { view: 'mine' }); break;
+    case 'simulate': {
+      if (busy) return;
+      busy = true;
+      try {
+        const x = await api('POST', '/api/demo/simulate-ticket', {});
+        ui.view = x.owner === me() ? 'mine' : 'all';
+        ui.search = ''; ui.filter = 'active'; ui.selected = x.id; ui.tab = 'conversation'; ui.sources = false;
+        resetRouting();
+        await refresh();
+        toast(`New ticket ${x.external_id} arrived and was assigned to ${staff(x.owner).name}.`);
+      } catch (e) { toast(e.message); } finally { busy = false; }
+      break;
+    }
+    case 'reset':
+      showModal('Reset the demo workspace?', '<div class="explanation"><p>This clears ticket edits, approvals, handoffs and simulated tickets, then restores the original sample tickets.</p></div>',
+        '<button class="secondary" data-action="close-modal">Keep my changes</button><button class="primary" data-action="confirm-reset">Reset demo</button>');
+      break;
+    case 'confirm-reset': {
+      closeModal();
+      if (busy) return;
+      busy = true;
+      try {
+        saveTimers.forEach(clearTimeout); saveTimers.clear(); unsent.clear();
+        await api('POST', '/api/demo/reset', {});
+        Object.assign(ui, { view: 'mine', search: '', filter: 'active', sources: false, tab: 'conversation', selected: null });
+        resetRouting();
+        await refresh();
+        toast('Demo reset. Ready for a fresh walkthrough.');
+      } catch (e) { toast(e.message); } finally { busy = false; }
+      break;
+    }
+    case 'dismiss-brand-prompt': try { localStorage.setItem(PROMPT_KEY, '1'); } catch { /* storage unavailable */ } render(); break;
+    case 'brand-discard': clearBrandForm(); render(); break;
+    case 'brand-reset':
+      showModal('Reset to the default brand?', '<div class="explanation"><p>This removes your uploaded logo, names and colours. The default brand kit is used again.</p></div>',
+        '<button class="secondary" data-action="close-modal">Keep my brand</button><button class="primary" data-action="confirm-brand-reset">Reset brand</button>');
+      break;
+    case 'confirm-brand-reset':
+      closeModal();
+      try { D.brand = await api('DELETE', '/api/brand'); clearBrandForm(); applyBrand(D.brand); render(); toast('Default brand restored.'); } catch (e) { toast(e.message); }
+      break;
+    default: break;
+  }
+}
+
+/* ----------------------------------------------------------------- events */
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) {
+    e.preventDefault();
+    if (!el.disabled) handle(el.dataset.action, el).catch(err => toast(err.message));
+  } else if (e.target.classList.contains('modal-backdrop')) closeModal();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (modalOpen()) closeModal();
+    else if (ui.sources && !e.target.matches('input,textarea,select')) { ui.sources = false; render(); }
+  }
+  if (e.key === 'Tab' && modalOpen()) {
+    const focusable = $$('#modal-root button, #modal-root a[href], #modal-root input, #modal-root select, #modal-root textarea, #modal-root summary').filter(x => !x.disabled);
+    const first = focusable[0], last = focusable.at(-1);
+    if (!first) return;
+    if (!$('#modal-root').contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target, t = ticket();
+  if (el.id === 'search') { ui.search = el.value; render(); return; }
+  if (el.id === 'handoff-note') { ui.note = el.value; return; }
+  if (el.dataset.colorKey) {
+    brandForm().colors[el.dataset.colorKey] = el.value;
+    const preview = $('.brand-preview');
+    if (preview) preview.style.setProperty('--' + el.dataset.colorKey, el.value);
+    const small = el.parentElement.querySelector('small');
+    if (small) small.textContent = el.value;
+    return;
+  }
+  if (el.id === 'brand-product' || el.id === 'brand-company') { brandForm()[el.name] = el.value; return; }
+  if (!t) return;
+  if (el.dataset.draftIndex !== undefined) {
+    const i = Number(el.dataset.draftIndex), b = t.draft[i];
+    if (!b) return;
+    const was = b.needs_recheck;
+    b.text = el.value;
+    if (cited(b) && el.value !== t._serverText?.[i]) { b.needs_recheck = true; b.recheck_note = null; }
+    queueEdit(t, { block: i, text: el.value });
+    resizeDrafts();
+    if (b.needs_recheck !== was && !e.isComposing) render();
+  } else if (el.id === 'manual-reply') {
+    t.manual = el.value; queueEdit(t, { manual: el.value }); resizeDrafts();
+  } else if (el.id === 'closing') {
+    t.closing = el.value; t.closing_edited = true; queueEdit(t, { closing: el.value }); resizeDrafts();
+  }
+});
+
+document.addEventListener('change', e => {
+  const el = e.target, t = ticket();
+  if (el.id === 'viewer') { workAs(el.value); return; }
+  if (el.id === 'filter') { ui.filter = el.value; render(); return; }
+  if (el.id === 'brand-logo') { pickLogo(el); return; }
+  if (!t) return;
+  if (el.dataset.routeField) {
+    if (!ui.routeEdit) ui.routeEdit = fieldsOf(t);
+    ui.routeEdit[el.dataset.routeField] = el.value;
+    if (el.dataset.routeField === 'inquiry') ui.routeEdit.skill = (D.team.inquiry_types[el.value] || [])[0] || '';
+    render();
+  } else if (el.id === 'specialist-only') {
+    ui.specialist = el.checked; render();
+  } else if (el.id === 'priority') {
+    const before = t.priority;
+    mutate(tpath(t, 'priority'), { priority: el.value }, { success: x => `Priority changed from ${before} to ${x.priority}. The deadline still starts at arrival.` }).then(r => { if (!r) render(); });
+  }
+});
+
+document.addEventListener('submit', e => {
+  if (e.target.id === 'brand-form') { e.preventDefault(); saveBrand(); }
+});
+
+window.addEventListener('resize', resizeDrafts);
+window.addEventListener('beforeunload', () => { for (const tid of unsent.keys()) flush(tid); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+
+/* Live mode: new tickets arrive by webhook, so reload the state now and then. */
+setInterval(() => {
+  if (!D || isDemo() || busy || modalOpen() || unsent.size || document.visibilityState !== 'visible') return;
+  if (document.activeElement?.matches?.('input,textarea,select')) return;
+  refresh().catch(() => {});
+}, 30000);
+
+refresh().catch(e => {
+  $('#app').innerHTML = `<div class="load-error"><h1>The desk could not load.</h1><p>${esc(e.message)}</p><button class="primary" data-action="reload">Try again</button></div>`;
+});

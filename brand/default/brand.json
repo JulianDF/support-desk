@@ -1,0 +1,16 @@
+{
+  "product_name": "Support Desk",
+  "company_name": "NovaFlow",
+  "colors": {
+    "nav": "#171f33",
+    "ink": "#263149",
+    "muted": "#8590a3",
+    "line": "#e9ecf2",
+    "accent": "#675ad4",
+    "accent-soft": "#f1effc",
+    "canvas": "#f7f8fb",
+    "green": "#388671",
+    "red": "#c85c59"
+  },
+  "logo": "logo.svg"
+}

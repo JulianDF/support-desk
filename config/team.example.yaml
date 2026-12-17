@@ -1,0 +1,108 @@
+# Example team and routing file. Copy it, edit it, and point SUPPORT_DESK_TEAM_FILE at it.
+
+# IANA timezone in which every shift is written.
+timezone: UTC
+
+# Inquiry types, in display order. Each lists its skills; the first skill is the default.
+inquiry_types:
+  General: [Product questions]
+  Technical: [Integrations, Reporting]
+  Billing: [Invoices]
+  Access: [Sign-in]
+  Complaint: [Complaint]
+
+# Inquiry types that only people holding the named qualification may own.
+# Workload never overrides this. Escalation rules do not apply to these types.
+restricted:
+  Billing: billing
+  Access: access
+  Complaint: complaints
+
+# Optional text shown in "Why assigned to me?" for each qualification.
+# Without an entry the reason reads "Holds the <qualification> qualification".
+restricted_reasons:
+  billing: Trained billing specialist
+
+# Tier and priority combinations that need an on-call person.
+escalation:
+  - {tier: Gold, priority: P1, require: on_call}
+
+# Tried in order when nobody is eligible: the first one on shift is used,
+# otherwise the last one listed, regardless of shift.
+fallback_supervisors: [lead-1, manager-1]
+
+# Account tiers, and the one used when the CRM has no account for the customer.
+tiers: [Gold, Silver, Bronze]
+default_tier: Bronze
+
+priorities: [P1, P2, P3, P4]
+
+# Minutes to first response, per tier and priority.
+sla_targets:
+  Gold: {P1: 60, P2: 240, P3: 480, P4: 960}
+  Silver: {P1: 120, P2: 480, P3: 960, P4: 1920}
+  Bronze: {P1: 240, P2: 720, P3: 1440, P4: 2880}
+
+# AI suggestions with a confidence below this (0-100) are flagged for review.
+review_below_confidence: 80
+
+staff:
+  - id: agent-1                      # stable id, used in tickets and history
+    name: Agent One
+    role: Support representative     # shown in the interface
+    languages: [English, Spanish]    # languages the person can answer in
+    inquiries: [General, Technical]  # inquiry types the person handles
+    skills: [Product questions, Integrations]
+    qualifications: []               # for restricted types, e.g. billing, access, complaints
+    specialist: false                # true = can receive "specialist handoff" requests
+    on_call: false                   # true = counts for escalation rules
+    shift: "09:00-17:00"             # HH:MM-HH:MM in the timezone above; omit = always on shift
+    available: true                  # false removes the person from routing (leave, sick)
+    external_ids: {jira: ""}         # the person's account id in the ticketing system
+    initials: A1                     # optional, display only
+    color: blue                      # optional, display only
+  - id: agent-2
+    name: Agent Two
+    role: Support representative
+    languages: [English]
+    inquiries: [General, Technical]
+    skills: [Product questions, Integrations]
+    shift: "09:00-17:00"
+  - id: specialist-1
+    name: Specialist One
+    role: Technical specialist
+    languages: [English, Spanish]
+    inquiries: [Technical]
+    skills: [Integrations, Reporting]
+    specialist: true
+    on_call: true
+    shift: "10:00-18:00"
+  - id: billing-1
+    name: Billing One
+    role: Billing specialist
+    languages: [English]
+    inquiries: [Billing]
+    skills: [Invoices]
+    qualifications: [billing]
+    shift: "08:00-16:00"
+  - id: access-1
+    name: Access One
+    role: Account access specialist
+    languages: [English]
+    inquiries: [Access]
+    skills: [Sign-in]
+    qualifications: [access]
+    shift: "09:00-17:00"
+  - id: lead-1
+    name: Lead One
+    role: Shift supervisor
+    languages: [English]
+    shift: "07:00-15:00"
+  - id: manager-1
+    name: Manager One
+    role: Support manager
+    languages: [English]
+    inquiries: [Complaint]
+    skills: [Complaint]
+    qualifications: [complaints]
+    shift: "08:00-16:00"
