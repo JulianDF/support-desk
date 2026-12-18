@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 
 class RoutingFields(BaseModel):
@@ -188,7 +190,11 @@ class TeamConfig(BaseModel):
     priorities: list[str]
     sla_targets: dict[str, dict[str, int]]
     review_below_confidence: int = 80
+    business_hours: dict[str, list[str]] | None = None  # weekday key -> "HH:MM-HH:MM" ranges, team timezone
+    holidays: list[date] = Field(default_factory=list)  # closed dates (only used with business_hours)
+    priority_guidance: dict[str, str] = Field(default_factory=dict)  # priority -> when it applies
     staff: list[Staff]
+    _sla_calendar: Any = PrivateAttr(default=None)  # parsed business_hours, filled on first use
 
     @model_validator(mode="after")
     def _check(self) -> "TeamConfig":
@@ -198,6 +204,12 @@ class TeamConfig(BaseModel):
             ZoneInfo(self.timezone)
         except Exception as exc:  # unknown zone name
             raise ValueError(f"Unknown timezone: {self.timezone}") from exc
+        from support_desk.rules.sla import parse_calendar
+
+        parse_calendar(self.business_hours, self.holidays)  # raises ValueError when malformed
+        for pr in self.priority_guidance:
+            if pr not in self.priorities:
+                raise ValueError(f"priority_guidance names an unknown priority: {pr}")
         ids = [s.id for s in self.staff]
         if len(set(ids)) != len(ids):
             raise ValueError("Staff ids must be unique.")

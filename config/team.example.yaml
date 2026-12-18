@@ -43,6 +43,27 @@ sla_targets:
   Silver: {P1: 120, P2: 480, P3: 960, P4: 1920}
   Bronze: {P1: 240, P2: 720, P3: 1440, P4: 2880}
 
+# Optional. Business hours for SLA clocks, in the timezone above. Without this block the
+# SLA counts every minute since arrival. With it, only minutes inside these ranges count.
+# A day that is missing or empty is closed. A day may have several ranges ("HH:MM-HH:MM").
+# A range cannot cross midnight: end the day at 24:00 and start the next day at 00:00.
+# business_hours:
+#   mon: ["09:00-18:00"]
+#   tue: ["09:00-18:00"]
+#   wed: ["09:00-18:00"]
+#   thu: ["09:00-12:00", "13:00-18:00"]
+#   fri: ["09:00-17:00"]
+# Optional dates (YYYY-MM-DD) that are closed all day. Only used with business_hours.
+# holidays: ["2026-12-25", "2026-12-26"]
+
+# Optional. One line per priority saying when it applies, written about the customer's
+# situation (not the account tier). The model sees these when it suggests a priority.
+priority_guidance:
+  P1: Service is down or customer data is lost or at risk, and there is no workaround.
+  P2: An important feature is failing or badly degraded, or a problem will cost the customer money soon.
+  P3: A question or a minor problem with a workaround, and no deadline pressure.
+  P4: A general enquiry, feedback or a cosmetic issue.
+
 # AI suggestions with a confidence below this (0-100) are flagged for review.
 review_below_confidence: 80
 

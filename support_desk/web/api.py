@@ -1,4 +1,10 @@
-"""JSON API (spec section 9). Every route needs the session."""
+"""JSON API (spec section 9). Every route needs the session.
+
+Who acts on a ticket: a rep account always acts as its linked staff member.
+The admin has no staff identity; in demo mode the admin chooses who to work as
+("Working as") so both sides of a handoff can be shown, and in live mode the
+admin cannot change tickets.
+"""
 
 from __future__ import annotations
 
@@ -10,11 +16,40 @@ from support_desk.models import IncomingTicket, RoutingFields
 from support_desk.rules.routing import load_counts
 from support_desk.service import Desk
 from support_desk.team import is_available
-from support_desk.web.auth import ApiError, require_session, same_origin
+from support_desk.web.auth import (
+    ApiError,
+    Identity,
+    identity,
+    require_admin,
+    require_session,
+    same_origin,
+)
+
+ADMIN_CANNOT_ACT = "Log in with a rep account to work on tickets."
 
 
 class MeBody(BaseModel):
     staff_id: str
+
+
+class NewUserBody(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+    staff_id: str | None = Field(None, max_length=64)
+    role: str = "rep"
+
+
+class PasswordBody(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class ActiveBody(BaseModel):
+    active: bool
+
+
+class OwnPasswordBody(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
 
 
 class RouteBody(BaseModel):
@@ -59,17 +94,35 @@ def default_actor(desk: Desk) -> str | None:
     return next((s.id for s in desk.team.staff if s.id in owners), None)
 
 
-def actor_of(request: Request) -> str | None:
-    staff_id = request.session.get("staff_id")
+def can_switch_staff(request: Request, who: Identity) -> bool:
+    return who.is_admin and desk_of(request).demo
+
+
+def current_staff(request: Request) -> str | None:
+    """The staff id the logged-in user works as, or None."""
+    who = identity(request)
+    if who is None:
+        return None
     desk = desk_of(request)
+    if not who.is_admin:
+        return who.staff_id
+    if not desk.demo:
+        return None
+    staff_id = request.session.get("staff_id")
     if staff_id and any(s.id == staff_id for s in desk.team.staff):
         return staff_id
-    if desk.demo:
-        staff_id = default_actor(desk)
-        if staff_id:
-            request.session["staff_id"] = staff_id
-        return staff_id
-    return None
+    staff_id = default_actor(desk)
+    if staff_id:
+        request.session["staff_id"] = staff_id
+    return staff_id
+
+
+def actor_of(request: Request) -> str | None:
+    """The actor for a ticket change. The live-mode admin may not change tickets."""
+    staff_id = current_staff(request)
+    if staff_id is None and not desk_of(request).demo:
+        raise ApiError(409, ADMIN_CANNOT_ACT)
+    return staff_id
 
 
 def team_view(desk: Desk, tickets, now) -> dict:
@@ -120,12 +173,26 @@ def router() -> APIRouter:
         desk = desk_of(request)
         now = desk.now()
         tickets = desk.list_tickets()
-        me = actor_of(request)
+        who: Identity = identity(request)
+        me = {
+            "user": who.user,
+            "role": who.role,
+            "staff_id": current_staff(request),
+            "can_switch_staff": can_switch_staff(request, who),
+            "must_change_password": who.must_change_password,
+        }
+        if who.must_change_password:
+            # Nothing else until the password is changed.
+            return {
+                "mode": "demo" if desk.demo else "live",
+                "me": me,
+                "brand": request.app.state.brand.public(),
+            }
         out = {
             "mode": "demo" if desk.demo else "live",
             "now": now.isoformat(),
             "now_label": clock_mod.label(now, desk.team.timezone, desk.clock.frozen),
-            "me": {"user": request.session.get("user"), "staff_id": me},
+            "me": me,
             "team": team_view(desk, tickets, now),
             "tickets": [desk.view(t, now) for t in tickets],
             "brand": request.app.state.brand.public(),
@@ -144,10 +211,54 @@ def router() -> APIRouter:
     @r.post("/me", dependencies=mutate)
     def choose_me(request: Request, body: MeBody):
         desk = desk_of(request)
+        who: Identity = identity(request)
+        if not who.is_admin:
+            raise ApiError(403, "A rep account always works as its own staff member.")
+        if not desk.demo:
+            raise ApiError(409, ADMIN_CANNOT_ACT)
         if not any(s.id == body.staff_id for s in desk.team.staff):
             raise ApiError(404, "Unknown staff member.")
         request.session["staff_id"] = body.staff_id
         return {"staff_id": body.staff_id}
+
+    # ---- accounts
+
+    def accounts(request: Request):
+        return request.app.state.accounts
+
+    admin = [Depends(require_admin)]
+    admin_mutate = [Depends(require_admin), Depends(same_origin)]
+
+    @r.get("/users", dependencies=admin)
+    def list_users(request: Request):
+        return {"users": accounts(request).list_all(), "admin_user": request.app.state.settings.admin_user}
+
+    @r.post("/users", dependencies=admin_mutate, status_code=201)
+    def create_user(request: Request, body: NewUserBody):
+        return accounts(request).create(body.username, body.password, body.staff_id, body.role)
+
+    @r.post("/users/{user_id}/password", dependencies=admin_mutate)
+    def reset_password(request: Request, user_id: int, body: PasswordBody):
+        return accounts(request).reset_password(user_id, body.password)
+
+    @r.post("/users/{user_id}/active", dependencies=admin_mutate)
+    def set_active(request: Request, user_id: int, body: ActiveBody):
+        return accounts(request).set_active(user_id, body.active)
+
+    @r.delete("/users/{user_id}", dependencies=admin_mutate)
+    def delete_user(request: Request, user_id: int):
+        accounts(request).delete(user_id)
+        return {"deleted": user_id}
+
+    @r.post("/account/password", dependencies=mutate)
+    def change_own_password(request: Request, body: OwnPasswordBody):
+        who: Identity = identity(request)
+        if who.account_id is None:
+            raise ApiError(409, "The admin password is set in the environment, not here.")
+        request.session["fp"] = accounts(request).change_own_password(
+            who.account_id, body.current_password, body.new_password
+        )
+        return {"changed": True}
 
     @r.get("/articles/{article_id}")
     async def article(request: Request, article_id: str):
@@ -234,7 +345,7 @@ def router() -> APIRouter:
         desk = desk_of(request)
         n = sim.seed(desk.store, desk.team, desk.now())
         request.session.pop("staff_id", None)
-        return {"seeded": n, "staff_id": actor_of(request)}
+        return {"seeded": n, "staff_id": current_staff(request)}
 
     @r.post("/demo/simulate-ticket", dependencies=mutate)
     async def demo_simulate(request: Request, body: SimulateBody | None = None):

@@ -98,3 +98,18 @@ def test_en_dash_and_overnight_shift():
 def test_invalid_shift():
     with pytest.raises(TeamConfigError):
         parse_shift("lunchtime")
+
+
+def test_priority_guidance_must_name_known_priorities(raw):
+    raw["priority_guidance"] = {"P1": "Down.", "P9": "Nope."}
+    with pytest.raises(TeamConfigError):
+        parse_team(raw)
+    raw["priority_guidance"] = {"P1": "Down."}
+    assert parse_team(raw).priority_guidance == {"P1": "Down."}
+
+
+def test_example_and_demo_have_priority_guidance():
+    from demo.seed import load_team as demo_team
+
+    assert set(load_team(EXAMPLE).priority_guidance) == {"P1", "P2", "P3", "P4"}
+    assert set(demo_team().priority_guidance) == {"P1", "P2", "P3", "P4"}

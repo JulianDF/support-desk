@@ -156,6 +156,34 @@ async def test_draft_prompt_forbids_promises_and_injection():
     assert "&lt;b&gt;" in user
 
 
+async def test_draft_merges_blocks_citing_the_same_passage():
+    p = FakeProvider({"unsupported": False, "blocks": [
+        {"text": "Hi Bo, keys expire after 90 days.", "passage": 1},
+        {"text": "Limit is 100 a minute.", "passage": 2},
+        {"text": "Rotate them before then.", "passage": 1}]})
+    r = await LLMModel(p).draft(ticket(), hits())
+    assert [(b.article_id, b.passage) for b in r.blocks] == [("kb1", 1), ("kb2", 0)]
+    assert r.blocks[0].text == "Hi Bo, keys expire after 90 days. Rotate them before then."
+
+
+def test_draft_prompt_style_rules():
+    system = prompts.DRAFT_SYSTEM
+    for phrase in ("at most 4", "Never cite the same passage in two blocks", "greeting", "exactly as written",
+                   "customer's language", "documentation", "Never promise refunds", "ONLY the numbered passages"):
+        assert phrase in system
+
+
+async def test_classify_prompt_includes_priority_guidance_only_when_set():
+    p = FakeProvider(GOOD, GOOD)
+    await LLMModel(p).classify("t", "s", team())
+    assert "What each priority means" not in p.calls[0][1]
+    t = team()
+    t.priority_guidance = {"P1": "Service is down.", "P3": "A question."}
+    await LLMModel(p).classify("t", "s", t)
+    user = p.calls[1][1]
+    assert "- P1: Service is down." in user and "- P3: A question." in user and "P2:" not in user.split("<ticket>")[0].split("What each")[1]
+
+
 # recheck
 
 async def test_recheck_verdict():

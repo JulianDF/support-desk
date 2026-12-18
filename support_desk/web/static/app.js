@@ -35,11 +35,13 @@ const MAX_LOGO = 512 * 1024;
 
 const isDemo = () => D?.mode === 'demo';
 const me = () => D?.me?.staff_id || null;
+const canSwitch = () => !!D?.me?.can_switch_staff;
+const isAdmin = () => D?.me?.role === 'admin';
 const staff = id => D.team.staff.find(s => s.id === id) || {
   id, name: id === 'system' ? 'System' : (id || 'Unknown'), first_name: id === 'system' ? 'System' : (id || 'Unknown'),
   initials: id === 'system' ? 'SY' : initialsOf(id), color: 'slate', role: '', languages: [], skills: [], load: 0,
 };
-const ticket = () => D?.tickets.find(t => t.id === ui.selected) || null;
+const ticket = () => D?.tickets?.find(t => t.id === ui.selected) || null;
 const company = t => t.account?.company || (t.customer_email || '').split('@')[1] || 'No account';
 const dueSoon = t => t.deadline_minutes != null && t.deadline_minutes < 30;
 const attention = t => t.status !== 'Resolved' && (t.needs_review || t.pending || dueSoon(t) || t.unsupported);
@@ -115,10 +117,20 @@ function remember(t) {
   return t;
 }
 
+let firstLoad = true;
 async function refresh() {
   const data = await api('GET', '/api/state');
+  if (data.me.must_change_password) {
+    D = data;
+    applyBrand(D.brand);
+    renderPasswordScreen();
+    return;
+  }
+  const wasForced = D?.me?.must_change_password;
   data.tickets.forEach(remember);
   D = data;
+  if ((firstLoad || wasForced) && !me() && ui.view === 'mine') ui.view = 'all';
+  firstLoad = false;
   fmt = makeFormatters(D.team.timezone);
   applyBrand(D.brand);
   render();
@@ -242,6 +254,7 @@ function restore(s) {
 
 function render() {
   if (!D) return;
+  if (D.me.must_change_password) { renderPasswordScreen(); return; }
   const list = visible();
   const workspace = !['team', 'settings'].includes(ui.view);
   if (workspace && !list.some(t => t.id === ui.selected)) { ui.selected = list[0]?.id || null; ui.tab = 'conversation'; }
@@ -254,6 +267,7 @@ function render() {
   restore(snap);
   resizeDrafts();
   if (t) { ensurePreview(t); ensureArticles(t); }
+  if (ui.view === 'settings' && isAdmin()) ensureAccounts();
 }
 
 function navButton(view, ico, count) {
@@ -278,7 +292,7 @@ function renderSidebar() {
 }
 
 function renderTopbar() {
-  const showPrompt = D.brand.source === 'default' && !localStorage.getItem(PROMPT_KEY) && ui.view !== 'settings';
+  const showPrompt = isAdmin() && D.brand.source === 'default' && !localStorage.getItem(PROMPT_KEY) && ui.view !== 'settings';
   const prompt = showPrompt
     ? `<span class="brand-prompt"><button class="brand-prompt-link" data-action="nav" data-view="settings" title="Upload your brand kit in Settings">${icon('upload')}<span>Upload your brand</span></button><button class="brand-prompt-close" data-action="dismiss-brand-prompt" aria-label="Dismiss the brand upload prompt" title="Dismiss">${icon('close')}</button></span>`
     : '';
@@ -288,9 +302,15 @@ function renderTopbar() {
        <button class="icon-button mobile-reset" data-action="reset" aria-label="Reset demo" title="Reset demo">${icon('reset')}</button>`
     : '';
   const current = me();
-  const options = (current ? '' : '<option value="" selected>Choose a teammate</option>') + D.team.staff.map(s => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  let who;
+  if (canSwitch()) {
+    const options = (current ? '' : '<option value="" selected>Choose a teammate</option>') + D.team.staff.map(s => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+    who = `<label class="view-as"><span class="view-as-label">Working as</span><select id="viewer" aria-label="Working as">${options}</select>${icon('chevron')}</label>`;
+  } else {
+    who = `<span class="signed-in" title="Signed in as ${esc(D.me.user)}"><span class="view-as-label">Signed in as</span><b>${esc(current ? staff(current).name : D.me.user)}</b>${current ? '' : '<small>Admin</small>'}</span>`;
+  }
   return `<header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong>${VIEWS[ui.view]}</strong></div><div class="top-right">${prompt}${demo}<span class="header-divider"></span>
-    <label class="view-as"><span class="view-as-label">Working as</span><select id="viewer" aria-label="Working as">${options}</select>${icon('chevron')}</label>${current ? avatar(staff(current)) : ''}
+    ${who}${current ? avatar(staff(current)) : ''}
     <form class="logout-form" method="post" action="/logout"><button class="icon-button" type="submit" aria-label="Log out" title="Log out">${icon('logout')}</button></form></div></header>`;
 }
 
@@ -301,7 +321,9 @@ function renderList(list) {
   const noTickets = D.tickets.length === 0;
   const empty = noTickets && !isDemo()
     ? `<div class="empty-state">${icon('inbox')}<h3>No tickets yet</h3><p>Tickets arrive from your ticketing system by webhook. Each one appears here with an owner already assigned.</p></div>`
-    : `<div class="empty-state">${icon('inbox')}<h3>All clear here</h3><p>${ui.search ? 'No tickets match your search.' : 'No tickets in this view.'}</p><button class="text-button" data-action="clear-filters">Clear filters</button></div>`;
+    : ui.view === 'mine' && !me()
+      ? `<div class="empty-state">${icon('inbox')}<h3>No tickets of your own</h3><p>You are signed in as the admin. Log in with a rep account to work on tickets.</p></div>`
+      : `<div class="empty-state">${icon('inbox')}<h3>All clear here</h3><p>${ui.search ? 'No tickets match your search.' : 'No tickets in this view.'}</p><button class="text-button" data-action="clear-filters">Clear filters</button></div>`;
   const opt = (v, l) => `<option value="${v}" ${ui.filter === v ? 'selected' : ''}>${l}</option>`;
   return `<section class="ticket-list" aria-label="Ticket queue"><div class="list-heading"><div><p class="eyebrow">YOUR SUPPORT WORKSPACE</p><h1>${VIEWS[ui.view]} <span>${list.length}</span></h1></div></div>
     <div class="list-tools"><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search tickets" value="${esc(ui.search)}" aria-label="Search tickets"></label>
@@ -484,7 +506,7 @@ function renderComposer(t, isOwner) {
   const canDraft = D.capabilities.model && D.capabilities.kb;
   const viewer = me();
   const readOnly = !isOwner
-    ? `<div class="read-only-notice">Viewing ${esc(staff(t.owner).name)}’s ticket. ${t.pending?.to_id === viewer && viewer ? 'Accept the handoff to reply.' : 'Switch to the owner to edit and approve.'}</div>` : '';
+    ? `<div class="read-only-notice">${!viewer ? 'You are signed in as the admin. Log in with a rep account to work on tickets.' : `Viewing ${esc(staff(t.owner).name)}’s ticket. ${t.pending?.to_id === viewer ? 'Accept the handoff to reply.' : canSwitch() ? 'Switch to the owner to edit and approve.' : 'Only the owner edits and approves the reply.'}`}</div>` : '';
   const body = hasDraft
     ? t.draft.map((b, i) => `<div class="draft-paragraph ${ui.sources && ui.sourceIndex === i ? 'source-selected' : ''}" data-paragraph="${i}"><textarea data-draft-index="${i}" aria-label="Reply paragraph ${i + 1}" ${!isOwner ? 'readonly' : ''} maxlength="5000">${esc(b.text)}</textarea>${cited(b) ? `<button class="citation-marker citation-${i % 3} ${b.needs_recheck ? 'needs-recheck' : ''}" data-action="citation" data-index="${i}" title="${b.needs_recheck ? 'Edited claim: recheck the source' : 'Show supporting quote'}" aria-label="Show source ${i + 1}">${i + 1}</button>` : ''}${b.needs_recheck ? '<span class="recheck-label">Edited · recheck source</span>' : ''}</div>`).join('')
       + `<textarea id="closing" class="closing-input" aria-label="Reply sign-off" ${!isOwner ? 'readonly' : ''} maxlength="2000">${esc(t.closing)}</textarea>`
@@ -573,11 +595,12 @@ function renderTeam() {
   const rows = D.team.staff.map(s => {
     const focus = s.skills.slice(0, 2).join(', ') || s.qualifications.join(', ') || 'Coverage & triage';
     const incoming = incomingFor(s.id).length;
-    return `<tr><td><button class="person-button" data-action="view-rep" data-id="${esc(s.id)}" title="Work as ${esc(s.name)}">${avatar(s)}<span><b>${esc(s.name)}</b><small>${esc(s.role)}</small></span></button></td><td>${esc(focus)}</td><td>${esc(s.languages.slice(0, 2).join(', '))}</td><td><span class="shift-status ${s.available ? '' : 'off'}"><i></i>${esc(s.shift || 'Any time')}${s.available ? '' : ' · off shift'}</span></td><td><div class="load-indicator"><span style="width:${Math.min(90, Number(s.load) * 16)}px"></span><b>${esc(s.load)}</b></div></td><td>${incoming || '-'}</td></tr>`;
+    const person = `${avatar(s)}<span><b>${esc(s.name)}</b><small>${esc(s.role)}</small></span>`;
+    return `<tr><td>${canSwitch() ? `<button class="person-button" data-action="view-rep" data-id="${esc(s.id)}" title="Work as ${esc(s.name)}">${person}</button>` : `<span class="person-button">${person}</span>`}</td><td>${esc(focus)}</td><td>${esc(s.languages.slice(0, 2).join(', '))}</td><td><span class="shift-status ${s.available ? '' : 'off'}"><i></i>${esc(s.shift || 'Any time')}${s.available ? '' : ' · off shift'}</span></td><td><div class="load-indicator"><span style="width:${Math.min(90, Number(s.load) * 16)}px"></span><b>${esc(s.load)}</b></div></td><td>${incoming || '-'}</td></tr>`;
   }).join('');
   return `<section class="team-page"><div class="team-page-heading"><div><p class="eyebrow">THE BIG PICTURE</p><h1>A clear view of the team.</h1><p>Every ticket owned. Every handoff visible.</p></div><span class="snapshot">${icon('clock')} ${esc(isDemo() ? D.now_label : 'Updated ' + fmt.time(D.now))}</span></div>
     <div class="stats-grid"><article><span>Active tickets</span><b>${active.length}</b><small>Across all representatives</small></article><article><span>Waiting for acceptance</span><b>${pending.length}</b><small>Original owner stays accountable</small></article><article><span>Needs a response soon</span><b class="${urgent.length ? 'red-text' : ''}">${urgent.length}</b><small>Under 30 minutes or overdue</small></article><article><span>Unowned tickets</span><b class="green-text">${active.filter(t => !t.owner).length}</b><small>Ownership is always retained</small></article></div>
-    <div class="team-section-heading"><h2>People & workload</h2><span>Select a person to work as them</span></div>
+    <div class="team-section-heading"><h2>People & workload</h2>${canSwitch() ? '<span>Select a person to work as them</span>' : ''}</div>
     <div class="team-table-wrap"><table class="team-table"><thead><tr><th>Representative</th><th>Focus</th><th>Languages</th><th>Shift · ${esc(zone)}</th><th>Active tickets</th><th>Incoming</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="team-bottom-note">${icon('shield')} ${isDemo() ? 'Demo queue counts. These are simulated interactions, not measured results.' : 'Counts come from the tickets in this desk. Availability follows the shifts in the team file.'}</div></section>`;
 }
@@ -592,12 +615,7 @@ function brandForm() {
 }
 
 function renderSettings() {
-  const b = D.brand, f = brandForm(), c = D.capabilities;
-  const colorKeys = Object.keys(f.colors).length ? Object.keys(f.colors) : Object.keys(COLOR_LABELS);
-  const previewVars = colorKeys.map(k => `--${k}:${hex6(f.colors[k] || '#000000')}`).join(';');
-  const previewName = f.company_name || f.product_name || 'Your product';
-  const logo = ui.brandFile ? ui.brandFile.url : b.logo_url;
-  const mark = logo ? `<span class="brand-mark has-logo"><img src="${esc(logo)}" alt=""></span>` : `<span class="brand-mark">${esc(previewName.charAt(0).toUpperCase())}</span>`;
+  const c = D.capabilities;
   const conn = [
     ['Mode', isDemo() ? 'Demo, with simulated connectors' : 'Live'],
     ['Ticketing system', c.ticketing || 'Not configured'],
@@ -605,9 +623,30 @@ function renderSettings() {
     ['Knowledge base', c.kb || 'Not configured'],
     ['AI model', c.model ? 'Configured' : 'Not configured. Replies are written manually.'],
   ];
-  return `<section class="team-page settings-page"><div class="team-page-heading"><div><p class="eyebrow">SETTINGS</p><h1>Make the desk your own.</h1><p>Brand kit and connections for this desk.</p></div></div>
-  <div class="settings-grid">
-  <article class="settings-card"><div class="settings-card-heading"><h2>Brand kit</h2><span class="settings-tag">${b.source === 'uploaded' ? 'Your brand' : 'Default brand'}</span></div>
+  let signedIn;
+  if (canSwitch()) signedIn = `Signed in as <b>${esc(D.me.user)}</b>. Working as <b>${esc(me() ? staff(me()).name : 'nobody yet')}</b>.`;
+  else if (me()) signedIn = `Signed in as <b>${esc(D.me.user)}</b>, linked to <b>${esc(staff(me()).name)}</b>. Ticket actions are recorded under this person.`;
+  else signedIn = `Signed in as <b>${esc(D.me.user)}</b>, the admin. Ticket work needs a rep account.`;
+  const connections = `<article class="settings-card"><div class="settings-card-heading"><h2>Connections</h2><span class="settings-tag">Read only</span></div>
+    <dl class="connections">${conn.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <p class="settings-note">${icon('plug')} Connections are set with environment variables when the desk starts. ${isDemo() ? 'Demo mode uses simulated connectors and makes no network calls.' : 'Real webhooks need a public HTTPS address.'}</p>
+    <p class="settings-note">${icon('shield')} <span>${signedIn}</span></p></article>`;
+  if (!isAdmin()) {
+    return `<section class="team-page settings-page"><div class="team-page-heading"><div><p class="eyebrow">SETTINGS</p><h1>Your account.</h1><p>Your password and the connections of this desk.</p></div></div>
+    <div class="settings-grid"><article class="settings-card"><div class="settings-card-heading"><h2>Change password</h2></div>${passwordForm('own-password-form', 'Change password')}</article>${connections}</div></section>`;
+  }
+  return `<section class="team-page settings-page"><div class="team-page-heading"><div><p class="eyebrow">SETTINGS</p><h1>Make the desk your own.</h1><p>Brand kit, team accounts and connections for this desk.</p></div></div>
+  <div class="settings-grid">${renderBrandCard()}${connections}</div>${renderAccounts()}</section>`;
+}
+
+function renderBrandCard() {
+  const b = D.brand, f = brandForm();
+  const colorKeys = Object.keys(f.colors).length ? Object.keys(f.colors) : Object.keys(COLOR_LABELS);
+  const previewVars = colorKeys.map(k => `--${k}:${hex6(f.colors[k] || '#000000')}`).join(';');
+  const previewName = f.company_name || f.product_name || 'Your product';
+  const logo = ui.brandFile ? ui.brandFile.url : b.logo_url;
+  const mark = logo ? `<span class="brand-mark has-logo"><img src="${esc(logo)}" alt=""></span>` : `<span class="brand-mark">${esc(previewName.charAt(0).toUpperCase())}</span>`;
+  return `<article class="settings-card"><div class="settings-card-heading"><h2>Brand kit</h2><span class="settings-tag">${b.source === 'uploaded' ? 'Your brand' : 'Default brand'}</span></div>
     <div class="brand-preview" style="${esc(previewVars)}" aria-label="Brand preview"><div class="brand-preview-nav">${mark}<span>${esc(previewName)}${f.company_name ? `<small>${esc(f.product_name)}</small>` : ''}</span></div><div class="brand-preview-body"><span class="brand-preview-chip">My tickets <i>4</i></span><span class="brand-preview-row"><b>Example ticket</b><small>2h 10m to respond</small></span><span class="primary small-button" aria-hidden="true">${icon('check')} Approve</span></div></div>
     <form id="brand-form" class="brand-form">
       <div class="form-row"><label for="brand-product">Product name</label><input id="brand-product" name="product_name" maxlength="60" value="${esc(f.product_name)}" required></div>
@@ -615,12 +654,165 @@ function renderSettings() {
       <fieldset class="color-grid"><legend>Colours</legend>${colorKeys.map(k => `<label class="color-field"><input type="color" data-color-key="${esc(k)}" value="${esc(hex6(f.colors[k]))}" aria-label="${esc(COLOR_LABELS[k] || k)} colour"><span>${esc(COLOR_LABELS[k] || k)}<small>${esc(hex6(f.colors[k]))}</small></span></label>`).join('')}</fieldset>
       <div class="form-row"><label for="brand-logo">Logo</label><input id="brand-logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"><small class="form-hint">PNG, JPEG, WebP or SVG, up to 512 KB. SVG files are cleaned of scripts and external links.${ui.brandFile ? `<br>Selected: <b>${esc(ui.brandFile.file.name)}</b>` : ''}</small></div>
       <div class="form-actions"><button type="button" class="secondary" data-action="brand-reset" ${b.source === 'default' ? 'disabled' : ''}>${icon('reset')} Reset to default brand</button><button type="button" class="text-button" data-action="brand-discard">Discard changes</button><button type="submit" class="primary">${icon('upload')} Save brand kit</button></div>
-    </form></article>
-  <article class="settings-card"><div class="settings-card-heading"><h2>Connections</h2><span class="settings-tag">Read only</span></div>
-    <dl class="connections">${conn.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <p class="settings-note">${icon('plug')} Connections are set with environment variables when the desk starts. ${isDemo() ? 'Demo mode uses simulated connectors and makes no network calls.' : 'Real webhooks need a public HTTPS address.'}</p>
-    <p class="settings-note">${icon('shield')} Signed in as <b>${esc(D.me.user || '')}</b>. Working as <b>${esc(me() ? staff(me()).name : 'nobody yet')}</b>.</p></article>
-  </div></section>`;
+    </form></article>`;
+}
+
+/* --------------------------------------------------------------- accounts */
+
+const MIN_PASSWORD = 10;
+let accountsData = null;            // {users, admin_user}, 'loading' or {error}
+
+function ensureAccounts() {
+  if (accountsData) return;
+  loadAccounts();
+}
+
+async function loadAccounts() {
+  accountsData = 'loading';
+  try { accountsData = await api('GET', '/api/users'); }
+  catch (e) { accountsData = { error: e.message }; }
+  if (ui.view === 'settings') render();
+}
+
+function passwordForm(id, submitLabel, { current = true, extra = '' } = {}) {
+  return `<form id="${id}" class="brand-form password-form" novalidate>${extra}
+    ${current ? `<div class="form-row"><label for="${id}-current">Current password</label><input id="${id}-current" name="current_password" type="password" autocomplete="current-password" required maxlength="256"></div>` : ''}
+    <div class="form-row"><label for="${id}-new">New password</label><input id="${id}-new" name="new_password" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}" maxlength="256" aria-describedby="${id}-hint"><small class="form-hint" id="${id}-hint">At least ${MIN_PASSWORD} characters.</small></div>
+    <div class="form-row"><label for="${id}-repeat">Repeat the new password</label><input id="${id}-repeat" name="repeat" type="password" autocomplete="new-password" required maxlength="256"></div>
+    <p class="form-error" role="alert" id="${id}-error"></p>
+    <div class="form-actions"><button type="submit" class="primary">${icon('check')} ${esc(submitLabel)}</button></div></form>`;
+}
+
+/* Read and check the password fields of a form. Returns null and shows the problem when they do not pass. */
+function readPasswords(form, { current = true } = {}) {
+  const v = name => form.elements[name]?.value ?? '';
+  const out = { new_password: v('new_password') };
+  if (current) out.current_password = v('current_password');
+  let problem = '';
+  if (current && !out.current_password) problem = 'Enter your current password.';
+  else if (out.new_password.length < MIN_PASSWORD) problem = `Use at least ${MIN_PASSWORD} characters.`;
+  else if (out.new_password !== v('repeat')) problem = 'The two new passwords are not the same.';
+  formError(form, problem);
+  return problem ? null : out;
+}
+
+function formError(form, message) {
+  const el = form.querySelector('.form-error');
+  if (el) el.textContent = message || '';
+}
+
+function accountStatus(u) {
+  if (!u) return '<span class="account-status none">No account</span>';
+  if (!u.active) return '<span class="account-status off">Deactivated</span>';
+  if (u.must_change_password) return '<span class="account-status pending">Active · password not yet changed</span>';
+  return '<span class="account-status on">Active</span>';
+}
+
+function renderAccounts() {
+  const heading = `<div class="settings-card-heading"><h2>Team accounts</h2><span class="settings-tag">Admin only</span></div>
+    <p class="settings-note">${icon('shield')} <span>Each rep logs in with their own account and always works as the staff member it is linked to. The admin account (<b>${esc(D.me.user)}</b>) comes from the environment and is not listed here.${isDemo() ? ' In demo mode, try it: create an account, log out, and log in with it.' : ''}</span></p>`;
+  if (!accountsData || accountsData === 'loading') return `<article class="settings-card accounts-card">${heading}<p class="source-loading">Loading accounts…</p></article>`;
+  if (accountsData.error) return `<article class="settings-card accounts-card">${heading}<p class="form-error">${esc(accountsData.error)}</p><button class="secondary" data-action="accounts-reload">${icon('reset')} Try again</button></article>`;
+  const users = accountsData.users;
+  const known = new Set(D.team.staff.map(s => s.id));
+  const rows = [];
+  const actions = (u, s, offerCreate) => {
+    const out = [];
+    if (offerCreate) out.push(`<button class="secondary small-button" data-action="account-create" data-staff="${esc(s.id)}">${icon('plus')} Create account</button>`);
+    if (u) {
+      const label = esc(u.username);
+      out.push(`<button class="text-button" data-action="account-reset" data-id="${esc(u.id)}" aria-label="Reset the password of ${label}">Reset password</button>`);
+      out.push(u.active
+        ? `<button class="text-button" data-action="account-active" data-id="${esc(u.id)}" data-active="false" aria-label="Deactivate ${label}">Deactivate</button>`
+        : `<button class="text-button" data-action="account-active" data-id="${esc(u.id)}" data-active="true" aria-label="Reactivate ${label}">Reactivate</button>`);
+      out.push(`<button class="text-button danger-text" data-action="account-delete" data-id="${esc(u.id)}" aria-label="Delete ${label}">Delete</button>`);
+    }
+    return `<div class="account-actions">${out.join('')}</div>`;
+  };
+  const personCell = s => `<span class="person-button">${avatar(s)}<span><b>${esc(s.name)}</b><small>${esc(s.role)}</small></span></span>`;
+  for (const s of D.team.staff) {
+    const linked = users.filter(u => u.staff_id === s.id).sort((a, b) => Number(b.active) - Number(a.active));
+    const hasActive = linked.some(u => u.active);
+    if (!linked.length) rows.push(`<tr><td>${personCell(s)}</td><td><span class="muted-text">-</span></td><td>${accountStatus(null)}</td><td>${actions(null, s, true)}</td></tr>`);
+    linked.forEach((u, i) => rows.push(`<tr><td>${personCell(s)}</td><td><b class="account-name">${esc(u.username)}</b></td><td>${accountStatus(u)}</td><td>${actions(u, s, i === 0 && !hasActive)}</td></tr>`));
+  }
+  for (const u of users.filter(x => !x.staff_id || !known.has(x.staff_id))) {
+    const who = u.role === 'admin' ? 'Admin account' : `Not in the team file (${esc(u.staff_id)})`;
+    rows.push(`<tr><td><span class="muted-text">${who}</span></td><td><b class="account-name">${esc(u.username)}</b></td><td>${accountStatus(u)}</td><td>${actions(u, null, false)}</td></tr>`);
+  }
+  return `<article class="settings-card accounts-card">${heading}
+    <div class="team-table-wrap accounts-wrap"><table class="team-table accounts-table"><caption class="visually-hidden">Staff members from the team file and their login accounts</caption><thead><tr><th scope="col">Staff member</th><th scope="col">User name</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></article>`;
+}
+
+const userById = id => (accountsData?.users || []).find(u => String(u.id) === String(id));
+
+function createAccountModal(staffId) {
+  const free = D.team.staff.filter(s => !(accountsData?.users || []).some(u => u.staff_id === s.id && u.active));
+  const options = free.map(s => `<option value="${esc(s.id)}" ${s.id === staffId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const extra = `<div class="form-row"><label for="account-create-form-staff">Staff member</label><select id="account-create-form-staff" name="staff_id" required>${options}</select></div>
+    <div class="form-row"><label for="account-create-form-user">User name</label><input id="account-create-form-user" name="username" autocomplete="off" required minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._@\\-]{2,63}" aria-describedby="account-create-form-user-hint"><small class="form-hint" id="account-create-form-user-hint">3 to 64 characters: letters, digits, dot, dash, underscore or @. Not case sensitive.</small></div>`;
+  showModal('Create a rep account', `<div class="explanation"><p>Give the rep a first password. They must choose their own password when they first log in. The password is not shown again.</p></div>${passwordForm('account-create-form', 'Create account', { current: false, extra })}`);
+  $('#account-create-form-user')?.focus();
+}
+
+function resetPasswordModal(u) {
+  showModal(`Reset the password of ${u.username}`, `<div class="explanation"><p>Set a new first password. ${esc(u.username)} is logged out and must choose their own password at the next login. The password is not shown again.</p></div>${passwordForm('account-reset-form', 'Reset password', { current: false, extra: `<input type="hidden" name="user_id" value="${esc(u.id)}">` })}`);
+  $('#account-reset-form-new')?.focus();
+}
+
+async function accountCall(method, path, body, success) {
+  if (busy) return false;
+  busy = true;
+  try {
+    await api(method, path, body);
+    closeModal();
+    toast(success);
+    await loadAccounts();
+    return true;
+  } catch (e) {
+    const form = $('#modal-root form');
+    if (form) formError(form, e.message); else toast(e.message);
+    return false;
+  } finally { busy = false; }
+}
+
+async function submitCreateAccount(form) {
+  const pw = readPasswords(form, { current: false });
+  if (!pw) return;
+  const username = form.elements.username.value.trim();
+  const staffId = form.elements.staff_id.value;
+  if (!username) { formError(form, 'Enter a user name.'); return; }
+  await accountCall('POST', '/api/users', { username, password: pw.new_password, staff_id: staffId, role: 'rep' },
+    `Account ${username} created for ${staff(staffId).name}. They choose their own password at first login.`);
+}
+
+async function submitResetPassword(form) {
+  const pw = readPasswords(form, { current: false });
+  if (!pw) return;
+  const u = userById(form.elements.user_id.value);
+  if (!u) return;
+  await accountCall('POST', `/api/users/${enc(u.id)}/password`, { password: pw.new_password }, `Password reset for ${u.username}.`);
+}
+
+async function submitOwnPassword(form) {
+  const pw = readPasswords(form);
+  if (!pw || busy) return;
+  busy = true;
+  try {
+    await api('POST', '/api/account/password', pw);
+    form.reset();
+    toast('Password changed.');
+    await refresh();
+  } catch (e) { formError(form, e.message); } finally { busy = false; }
+}
+
+function renderPasswordScreen() {
+  const b = D.brand;
+  $('#app').innerHTML = `<main class="password-screen"><div class="password-card">${brandMark(b)}<h1>Choose your own password</h1>
+    <p>You are logged in as <b>${esc(D.me.user)}</b> with a password set by your admin. Choose a new one to continue.</p>
+    ${passwordForm('forced-password-form', 'Save and continue')}
+    <form class="logout-form" method="post" action="/logout"><button class="text-button" type="submit">${icon('logout')} Log out</button></form></div></main>`;
+  $('#forced-password-form-current')?.focus();
 }
 
 async function saveBrand() {
@@ -829,7 +1021,27 @@ async function handle(action, el) {
       await mutate(tpath(t, 'regenerate'), undefined, { success: x => (x.draft.length ? 'New draft ready for your review.' : 'No supporting answer was found. Write the reply or hand off to a specialist.') });
       break;
     }
-    case 'view-rep': workAs(el.dataset.id, { view: 'mine' }); break;
+    case 'view-rep': if (canSwitch()) workAs(el.dataset.id, { view: 'mine' }); break;
+    case 'accounts-reload': loadAccounts(); break;
+    case 'account-create': createAccountModal(el.dataset.staff); break;
+    case 'account-reset': { const u = userById(el.dataset.id); if (u) resetPasswordModal(u); break; }
+    case 'account-active': {
+      const u = userById(el.dataset.id);
+      if (!u) break;
+      if (el.dataset.active === 'true') { await accountCall('POST', `/api/users/${enc(u.id)}/active`, { active: true }, `${u.username} can log in again.`); break; }
+      showModal(`Deactivate ${u.username}?`, `<div class="explanation"><p>${esc(u.username)} is logged out at their next request and cannot log in until the account is reactivated. Their tickets and history stay as they are.</p></div>`,
+        `<button class="secondary" data-action="close-modal">Keep active</button><button class="primary" data-action="confirm-account-deactivate" data-id="${esc(u.id)}">Deactivate</button>`);
+      break;
+    }
+    case 'confirm-account-deactivate': { const u = userById(el.dataset.id); if (u) await accountCall('POST', `/api/users/${enc(u.id)}/active`, { active: false }, `${u.username} is deactivated.`); break; }
+    case 'account-delete': {
+      const u = userById(el.dataset.id);
+      if (!u) break;
+      showModal(`Delete ${u.username}?`, `<div class="explanation"><p>This removes the account and logs ${esc(u.username)} out. It cannot be undone. Tickets and their history are kept; you can create a new account for the staff member later.</p></div>`,
+        `<button class="secondary" data-action="close-modal">Keep account</button><button class="primary danger" data-action="confirm-account-delete" data-id="${esc(u.id)}">Delete account</button>`);
+      break;
+    }
+    case 'confirm-account-delete': { const u = userById(el.dataset.id); if (u) await accountCall('DELETE', `/api/users/${enc(u.id)}`, undefined, `Account ${u.username} deleted.`); break; }
     case 'simulate': {
       if (busy) return;
       busy = true;
@@ -932,7 +1144,7 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const el = e.target, t = ticket();
-  if (el.id === 'viewer') { workAs(el.value); return; }
+  if (el.id === 'viewer') { if (canSwitch()) workAs(el.value); return; }
   if (el.id === 'filter') { ui.filter = el.value; render(); return; }
   if (el.id === 'brand-logo') { pickLogo(el); return; }
   if (!t) return;
@@ -950,7 +1162,14 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('submit', e => {
-  if (e.target.id === 'brand-form') { e.preventDefault(); saveBrand(); }
+  // Only the logout forms post natively; every other form is handled here and never leaves the page.
+  // getAttribute, because a field named "id" or "method" would shadow the form's own properties.
+  if ((e.target.getAttribute('method') || '').toLowerCase() !== 'post') e.preventDefault();
+  const id = e.target.getAttribute('id');
+  if (id === 'brand-form') { e.preventDefault(); saveBrand(); }
+  else if (id === 'own-password-form' || id === 'forced-password-form') { e.preventDefault(); submitOwnPassword(e.target); }
+  else if (id === 'account-create-form') { e.preventDefault(); submitCreateAccount(e.target); }
+  else if (id === 'account-reset-form') { e.preventDefault(); submitResetPassword(e.target); }
 });
 
 window.addEventListener('resize', resizeDrafts);
@@ -959,7 +1178,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* Live mode: new tickets arrive by webhook, so reload the state now and then. */
 setInterval(() => {
-  if (!D || isDemo() || busy || modalOpen() || unsent.size || document.visibilityState !== 'visible') return;
+  if (!D || isDemo() || D.me.must_change_password || busy || modalOpen() || unsent.size || document.visibilityState !== 'visible') return;
   if (document.activeElement?.matches?.('input,textarea,select')) return;
   refresh().catch(() => {});
 }, 30000);

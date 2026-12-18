@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.middleware.sessions import SessionMiddleware
 
+from support_desk.accounts import AccountError, Accounts
 from support_desk.config import Settings, load_settings
 from support_desk.rules.workflow import WorkflowError
 from support_desk.service import TicketNotFound
@@ -32,6 +33,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     app.state.demo = wiring.demo
     app.state.brand = brand.BrandStore(settings.default_brand_dir, settings.brand_dir)
     app.state.login_limiter = auth.LoginLimiter()
+    app.state.accounts = Accounts(
+        wiring.desk.store, [s.id for s in wiring.desk.team.staff], settings.admin_user
+    )
 
     app.add_middleware(
         SessionMiddleware,
@@ -44,6 +48,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
+        return JSONResponse({"error": exc.message}, status_code=exc.status)
+
+    @app.exception_handler(AccountError)
+    async def _account_error(request: Request, exc: AccountError):
         return JSONResponse({"error": exc.message}, status_code=exc.status)
 
     @app.exception_handler(WorkflowError)
@@ -67,7 +75,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return {"status": "ok", "mode": settings.mode}
 
     app.include_router(auth.router())
-    app.include_router(brand.router(auth.require_session, auth.same_origin))
+    app.include_router(brand.router(auth.require_session, auth.require_admin, auth.same_origin))
     app.include_router(api.router())
     app.include_router(webhooks.router())
 

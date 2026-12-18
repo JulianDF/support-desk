@@ -56,10 +56,10 @@ All settings are environment variables. Compose reads them from `.env`. `.env.ex
 | `SUPPORT_DESK_TICKETING` | `jira`. Also implied when `JIRA_BASE_URL` is set. |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Site URL, account email and Atlassian API token. |
 | `JIRA_WEBHOOK_SECRET` | Secret for webhook verification. Empty means every webhook is rejected. |
-| `JIRA_INQUIRY_FIELD` | Optional custom field id for the inquiry type, for example `customfield_10050`. Empty: a label is used. |
+| `JIRA_INQUIRY_FIELD` | Optional custom field id for the inquiry type, for example `customfield_10050`. A single-line text, paragraph text or single-select field. Empty: a label is used. |
 | `JIRA_PRIORITY_MAP` | Optional map from desk priorities to Jira priority names, for example `P1=Highest,P2=High`. |
-| `SUPPORT_DESK_CRM` | `hubspot`, or empty for no CRM. |
-| `HUBSPOT_ACCESS_TOKEN`, `HUBSPOT_BASE_URL`, `HUBSPOT_TIER_PROPERTY` | Private app token, API base URL (default `https://api.hubapi.com`), and the company property that holds the support tier. |
+| `SUPPORT_DESK_CRM` | `hubspot`. Optional: setting `HUBSPOT_ACCESS_TOKEN` is enough. |
+| `HUBSPOT_ACCESS_TOKEN`, `HUBSPOT_BASE_URL`, `HUBSPOT_TIER_PROPERTY` | Access token (a service key, or a private app token on accounts that still have private apps), API base URL (default `https://api.hubapi.com`), and the company property that holds the support tier. |
 | `KB_BACKEND` | `folder` or `mcp`. Inferred when only one of the following is set. |
 | `KB_FOLDER` | Folder of Markdown articles. |
 | `KB_MCP_URL`, `KB_MCP_COMMAND` | A streamable HTTP MCP server URL, or a command that starts an MCP server over stdio. |
@@ -76,6 +76,20 @@ Live mode without a model provider still works: tickets are routed with defaults
 ## Team and routing file
 
 Who can own tickets, and the rules around them, are in one YAML file. `config/team.example.yaml` is a neutral, commented example: timezone, inquiry types and their skills, restricted inquiry types and the qualification they need, escalation rules, fallback supervisors, tiers, priorities, SLA targets in minutes, the review confidence threshold, and the staff list (languages, inquiries, skills, qualifications, specialist and on-call flags, shift, and the person's account id in the ticketing system).
+
+SLA clocks count every minute since arrival unless the file has `business_hours`. That is a weekly calendar in the team timezone; a day that is missing or empty is closed, and a day may list several ranges:
+
+```yaml
+business_hours:
+  mon: ["09:00-18:00"]
+  tue: ["09:00-18:00"]
+  thu: ["09:00-12:00", "13:00-18:00"]
+holidays: ["2026-12-25"]    # optional closed dates
+```
+
+With a calendar, only minutes inside it count towards the target, daylight-saving changes are handled by working in local time, and the ticket view also carries `due_at`, the moment the target runs out. A range cannot cross midnight: end the day at 24:00 and start the next at 00:00. A malformed calendar stops the app at start-up with a message.
+
+`priority_guidance` is an optional one-line description per priority, for example `P1: Service is down or data is at risk, with no workaround`. It is sent to the model when it suggests a priority. Describe the customer's situation; the account tier is not given to the model.
 
 Copy it to `config/team.yaml`, edit it, and set `SUPPORT_DESK_TEAM_FILE=/app/config/team.yaml`. Compose mounts `./config` into the container read-only. Restricted inquiry types (for example billing) are only ever routed to people holding the qualification, whatever their workload.
 
@@ -104,7 +118,7 @@ The server has no authentication of its own. Do not publish its port; Compose do
 
 1. Create an Atlassian API token for an account that may edit and assign issues in your service project. Set `SUPPORT_DESK_TICKETING=jira`, `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN`.
 2. In the team file, set `external_ids: {jira: "<account id>"}` for each person, so owners can be assigned in Jira. People without one are not assigned in Jira.
-3. Check that the priority names in your Jira site match, or set `JIRA_PRIORITY_MAP`. The inquiry type is written as a label such as `inquiry-technical-support`, or into the custom text field named in `JIRA_INQUIRY_FIELD`.
+3. Check that the priority names in your Jira site match, or set `JIRA_PRIORITY_MAP`. The inquiry type is written as a label such as `inquiry-technical-support`, or into the custom field named in `JIRA_INQUIRY_FIELD`. The field type is read from Jira once: a single-line or paragraph text field gets the inquiry name, and a single-select field gets that option, which must already exist in the field (otherwise the update stops with a message listing the options, before anything is written).
 4. Create a secret (a random string) and set `JIRA_WEBHOOK_SECRET`.
 5. Make the app reachable over public HTTPS (see "Security notes"), then in Jira either:
    - Option A: Jira settings, System, WebHooks. URL `https://<your address>/webhooks/jira`, the same secret, event "Issue created", optionally a JQL filter such as `project = SD`. Jira signs the body with `X-Hub-Signature`.
@@ -114,7 +128,7 @@ When a rep approves a reply, the app writes it to the ticket as an internal note
 
 ## CRM
 
-Set `SUPPORT_DESK_CRM=hubspot` and `HUBSPOT_ACCESS_TOKEN` (a private app with read access to contacts and companies). The app finds the contact by the ticket's email, reads its first associated company, and takes the support tier from the company property named in `HUBSPOT_TIER_PROPERTY`. Without a match the ticket gets the team file's `default_tier` and the account is shown as unknown. The CRM is only read.
+Set `SUPPORT_DESK_CRM=hubspot` and `HUBSPOT_ACCESS_TOKEN` (a service key, or a private app token on older accounts, with read access to contacts and companies). The app finds the contact by the ticket's email, reads its first associated company, and takes the support tier from the company property named in `HUBSPOT_TIER_PROPERTY`. Without a match the ticket gets the team file's `default_tier` and the account is shown as unknown. The CRM is only read.
 
 ## Model provider
 
@@ -137,7 +151,11 @@ Demo mode starts when no ticketing credentials are set (or `SUPPORT_DESK_MODE=de
 
 ## Security notes
 
-- Login uses a session cookie. There is one desk login; after it, the rep chooses who they are working as from the team file, and every action is recorded under that person. Per-rep accounts are not implemented.
+- Login uses a signed session cookie, renewed at every login. The admin account comes from the environment (`SUPPORT_DESK_ADMIN_USER`, `SUPPORT_DESK_ADMIN_PASSWORD`) and is not stored in the database.
+- Each rep has their own account, created by the admin in Settings and linked to one staff member in the team file. A rep always works as that staff member, and every ticket action is recorded under them. The admin can reset a password, deactivate, reactivate or delete an account; a deactivated or deleted account, or one whose staff member left the team file, loses access at its next request.
+- Passwords are hashed with scrypt and a per-user salt. Accounts need at least 10 characters, and a rep must choose their own password at first login and after a reset.
+- Outside demo mode the admin has no staff identity and cannot change tickets; ticket work needs a rep account. Brand changes and account management are for the admin only. In demo mode the `admin` login can switch who it works as ("Working as"), to show both sides of a handoff.
+- Failed logins are limited per user name and address, and per address.
 - Outside demo mode the app refuses to start if the admin password is unset or `admin`, the secret key is unset, or the team file is missing.
 - Webhooks verify a signature or shared secret in constant time and are rejected when `JIRA_WEBHOOK_SECRET` is empty.
 - Real webhooks need a public HTTPS address. Locally, use a tunnel (any tool that gives your port 8000 an HTTPS URL). On a server, use a domain with a certificate in front of the app, for example through a reverse proxy, and set `SUPPORT_DESK_SECURE_COOKIES=1`. The app itself serves plain HTTP.
@@ -146,10 +164,10 @@ Demo mode starts when no ticketing credentials are set (or `SUPPORT_DESK_MODE=de
 
 ## Limits
 
-- One desk login with "Working as", no per-rep accounts.
-- SLA time is wall-clock minutes since arrival. There are no business-hours calendars.
+- One admin account, set in the environment. There is no self-service password reset, no single sign-on and no two-factor login.
+- SLA time is wall-clock unless `business_hours` is set. There is one calendar for the whole team, not one per tier or customer, and no pausing while a ticket waits on the customer.
 - Jira Service Management is the only ticketing connector. Zendesk and others are not built. HubSpot is the only CRM and is read only; seats and account manager are not read, and only the first associated company is used.
-- The inquiry type goes to Jira as a label unless a custom text field is configured. Select-list fields are not supported.
+- The inquiry type goes to Jira as a label unless a custom field is configured. Text and single-select fields work; multi-select, cascading and other field types are refused with a message.
 - The shape of the Jira "issue created" webhook payload (the reporter fields in particular), the Automation "Send web request" body and smart values, the path style of the HubSpot API calls, and behaviour against third-party MCP servers are not confirmed against vendor documentation. `docs/connectors.md` lists each point.
 - Jira 429 rate limit responses are not retried.
 - Tables are created at start-up; there is no migration tool yet.

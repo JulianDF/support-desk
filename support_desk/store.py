@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     Integer,
     String,
@@ -62,6 +63,33 @@ class ConnectorLogRow(Base):
     kind: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict] = mapped_column(JSON)
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UserRow(Base):
+    """A login account. The admin from the environment is not stored here."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64))
+    username_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # lower case
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(16))  # "admin" or "rep"
+    staff_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    def public(self) -> dict:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "role": self.role,
+            "staff_id": self.staff_id,
+            "active": self.active,
+            "must_change_password": self.must_change_password,
+            "created_at": _utc(self.created_at).isoformat(),
+        }
 
 
 def _utc(dt: datetime) -> datetime:
@@ -135,6 +163,32 @@ class Tx:
             self.s.add(SettingRow(key=key, value=value))
         else:
             row.value = value
+        self.s.flush()
+
+    # user accounts
+    def users(self) -> list[UserRow]:
+        return list(self.s.scalars(select(UserRow).order_by(UserRow.username_key)))
+
+    def user(self, user_id: int) -> UserRow | None:
+        return self.s.get(UserRow, user_id)
+
+    def user_by_name(self, username: str) -> UserRow | None:
+        key = username.strip().lower()
+        return self.s.scalar(select(UserRow).where(UserRow.username_key == key))
+
+    def active_user_for_staff(self, staff_id: str, exclude: int | None = None) -> UserRow | None:
+        q = select(UserRow).where(UserRow.staff_id == staff_id, UserRow.active.is_(True))
+        if exclude is not None:
+            q = q.where(UserRow.id != exclude)
+        return self.s.scalars(q).first()
+
+    def add_user(self, row: UserRow) -> UserRow:
+        self.s.add(row)
+        self.s.flush()
+        return row
+
+    def delete_user(self, row: UserRow) -> None:
+        self.s.delete(row)
         self.s.flush()
 
     # connector log

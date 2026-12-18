@@ -147,6 +147,8 @@ class Desk:
             sla.deadline_minutes(self.team, ticket, now) if target is not None else None
         )
         data["sla_target_minutes"] = target
+        due = sla.due_at(self.team, ticket) if target is not None else None
+        data["due_at"] = due.isoformat() if due else None
         data["note_pending"] = any(r.note_ref is None for r in ticket.approved)
         return data
 

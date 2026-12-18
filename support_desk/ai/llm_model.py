@@ -97,6 +97,13 @@ class LLMModel:
                 if isinstance(num, bool) or not isinstance(num, int) or not 1 <= num <= len(hits):
                     continue  # citation outside the supplied hits: dropped
                 hit = hits[num - 1]
+                # The same passage must not back two blocks: merge the later text into the first block.
+                same = next(
+                    (b for b in blocks if b.article_id == hit.article.id and b.passage == hit.passage), None
+                )
+                if same is not None:
+                    same.text = f"{same.text} {text.strip()}"
+                    continue
                 blocks.append(DraftBlock(text=text.strip(), article_id=hit.article.id, passage=hit.passage))
         return DraftResult(blocks=blocks, closing="", unsupported=not blocks)
 

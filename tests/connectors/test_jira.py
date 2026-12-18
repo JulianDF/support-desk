@@ -14,8 +14,10 @@ SECRET = "s3cret"
 class FakeJira:
     """A tiny local Jira: records requests and answers like the documented endpoints."""
 
-    def __init__(self, labels=None, fail_on=None):
+    def __init__(self, labels=None, fail_on=None, field_schema=None, options=None):
         self.calls: list[httpx.Request] = []
+        self.field_schema = field_schema if field_schema is not None else {"type": "string", "custom": "x:textfield"}
+        self.options = options if options is not None else ["Billing", "Technical support"]
         self.labels = labels or []
         self.fail_on = fail_on
 
@@ -24,6 +26,14 @@ class FakeJira:
         path = request.url.path
         if self.fail_on and path.endswith(self.fail_on):
             return httpx.Response(403, json={"errorMessages": ["No permission"], "errors": {}})
+        if path == "/rest/api/3/field":
+            return httpx.Response(200, json=[
+                {"id": "summary", "custom": False, "schema": {"type": "string", "system": "summary"}},
+                {"id": "customfield_10050", "custom": True, "schema": self.field_schema},
+            ])
+        if path.endswith("/editmeta"):
+            return httpx.Response(200, json={"fields": {"customfield_10050": {
+                "allowedValues": [{"id": str(i), "value": v} for i, v in enumerate(self.options)]}}})
         if path.endswith("/assignee") and request.method == "PUT":
             return httpx.Response(204)
         if path.startswith("/rest/api/3/issue/") and request.method == "GET":
@@ -128,7 +138,7 @@ def test_empty_secret_rejects_everything():
 async def test_update_ticket_label_mode():
     j, fake = make(FakeJira(labels=["inquiry-billing", "vip"]))
     await j.update_ticket("SD-1", owner_external_id="acc-1", inquiry="Technical support", priority="P2")
-    assign, get, put = fake.calls
+    get, assign, put = fake.calls
     assert assign.method == "PUT" and assign.url.path == "/rest/api/3/issue/SD-1/assignee"
     assert json.loads(assign.content) == {"accountId": "acc-1"}
     assert get.url.params["fields"] == "labels"
@@ -141,9 +151,44 @@ async def test_update_ticket_label_mode():
 async def test_update_ticket_custom_field_and_no_owner():
     j, fake = make(inquiry_field="customfield_10050")
     await j.update_ticket("SD-1", owner_external_id=None, inquiry="Billing", priority="P1")
-    assert len(fake.calls) == 1
-    body = json.loads(fake.calls[0].content)
+    assert [c.url.path for c in fake.calls] == ["/rest/api/3/field", "/rest/api/3/issue/SD-1"]
+    body = json.loads(fake.calls[1].content)
     assert body == {"fields": {"priority": {"name": "Highest"}, "customfield_10050": "Billing"}}
+    await j.update_ticket("SD-2", owner_external_id=None, inquiry="Billing", priority="P1")
+    assert sum(c.url.path == "/rest/api/3/field" for c in fake.calls) == 1  # schema is cached
+
+
+async def test_custom_select_field_sends_value_object():
+    j, fake = make(FakeJira(field_schema={"type": "option", "custom": "x:select"}), inquiry_field="customfield_10050")
+    await j.update_ticket("SD-1", owner_external_id="acc-1", inquiry="technical support", priority="P2")
+    put = fake.calls[-1]
+    assert put.url.path == "/rest/api/3/issue/SD-1"
+    assert json.loads(put.content)["fields"]["customfield_10050"] == {"value": "Technical support"}
+    assert any(c.url.path.endswith("/editmeta") for c in fake.calls)
+
+
+async def test_custom_select_missing_option_fails_before_any_write():
+    j, fake = make(FakeJira(field_schema={"type": "option"}), inquiry_field="customfield_10050")
+    with pytest.raises(ConnectorError) as e:
+        await j.update_ticket("SD-1", owner_external_id="acc-1", inquiry="Complaint", priority="P2")
+    assert "does not exist" in str(e.value) and "Billing" in str(e.value)
+    assert not any(c.method == "PUT" for c in fake.calls)
+
+
+async def test_custom_textarea_field_sends_adf():
+    j, fake = make(FakeJira(field_schema={"type": "string", "custom": "x:textarea"}), inquiry_field="customfield_10050")
+    await j.update_ticket("SD-1", owner_external_id=None, inquiry="Billing", priority="P1")
+    value = json.loads(fake.calls[-1].content)["fields"]["customfield_10050"]
+    assert value["type"] == "doc" and value["content"][0]["content"][0]["text"] == "Billing"
+
+
+async def test_custom_field_unknown_or_unsupported_type():
+    j, _ = make(inquiry_field="customfield_99999")
+    with pytest.raises(ConnectorError, match="not found"):
+        await j.update_ticket("SD-1", owner_external_id=None, inquiry="Billing", priority="P1")
+    j, _ = make(FakeJira(field_schema={"type": "array", "items": "option"}), inquiry_field="customfield_10050")
+    with pytest.raises(ConnectorError, match="only single-line"):
+        await j.update_ticket("SD-1", owner_external_id=None, inquiry="Billing", priority="P1")
 
 
 async def test_add_private_note_is_not_public():

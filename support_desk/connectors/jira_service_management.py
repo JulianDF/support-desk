@@ -107,6 +107,7 @@ class JiraServiceManagement:
         self.base_url = base_url.rstrip("/")
         self._secret = webhook_secret or ""
         self.inquiry_field = inquiry_field or ""
+        self._field_kind: str | None = None  # "text", "textarea" or "select", read once from Jira
         self.priority_map = dict(priority_map or DEFAULT_PRIORITY_MAP)
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -199,6 +200,60 @@ class JiraServiceManagement:
     def inquiry_label(self, inquiry: str) -> str:
         return f"{self.LABEL_PREFIX}{_slug(inquiry)}"
 
+    async def _inquiry_field_kind(self) -> str:
+        """Look up the configured custom field once (GET /rest/api/3/field) and cache how to write it."""
+        if self._field_kind is not None:
+            return self._field_kind
+        resp = await self._request("GET", "/rest/api/3/field")
+        try:
+            fields = resp.json()
+        except ValueError as exc:
+            raise ConnectorError("field list was not JSON", system=self.name) from exc
+        match = next((f for f in fields if isinstance(f, dict) and f.get("id") == self.inquiry_field), None)
+        if match is None:
+            raise ConnectorError(
+                f"JIRA_INQUIRY_FIELD {self.inquiry_field!r} was not found among the fields this user can see",
+                system=self.name,
+            )
+        schema = match.get("schema") or {}
+        ftype, custom = schema.get("type"), str(schema.get("custom") or "")
+        if ftype == "option":
+            kind = "select"
+        elif ftype == "string" and custom.endswith(":textarea"):
+            kind = "textarea"
+        elif ftype == "string":
+            kind = "text"
+        else:
+            raise ConnectorError(
+                f"JIRA_INQUIRY_FIELD {self.inquiry_field!r} has type {ftype!r}; "
+                "only single-line text, paragraph text and single-select fields are supported",
+                system=self.name,
+            )
+        self._field_kind = kind
+        return kind
+
+    async def _select_value(self, key: str, inquiry: str) -> dict[str, str]:
+        """Check the option exists for this issue (editmeta allowedValues) and return {"value": ...}."""
+        resp = await self._request("GET", f"/rest/api/3/issue/{key}/editmeta")
+        try:
+            meta = (resp.json().get("fields") or {}).get(self.inquiry_field)
+        except (ValueError, AttributeError) as exc:
+            raise ConnectorError("edit metadata was not JSON", system=self.name) from exc
+        if not isinstance(meta, dict):
+            raise ConnectorError(
+                f"field {self.inquiry_field!r} is not editable on this issue (check the project's screens and field context)",
+                system=self.name,
+            )
+        options = [str(o.get("value")) for o in meta.get("allowedValues") or [] if isinstance(o, dict) and o.get("value")]
+        for opt in options:
+            if opt.casefold() == inquiry.casefold():
+                return {"value": opt}
+        raise ConnectorError(
+            f"the option {inquiry!r} does not exist in field {self.inquiry_field!r}; add it in Jira "
+            f"(existing options: {', '.join(options) or 'none'})",
+            system=self.name,
+        )
+
     async def update_ticket(
         self,
         external_id: str,
@@ -208,13 +263,19 @@ class JiraServiceManagement:
         priority: str,
     ) -> None:
         key = quote(external_id, safe="")
-        if owner_external_id:
-            await self._request("PUT", f"/rest/api/3/issue/{key}/assignee", json={"accountId": owner_external_id})
-
         fields: dict[str, Any] = {"priority": {"name": self.priority_map.get(priority, priority)}}
         payload: dict[str, Any] = {"fields": fields}
         if self.inquiry_field:
-            fields[self.inquiry_field] = inquiry
+            kind = await self._inquiry_field_kind()
+            if kind == "select":
+                fields[self.inquiry_field] = await self._select_value(key, inquiry)
+            elif kind == "textarea":
+                fields[self.inquiry_field] = {
+                    "type": "doc", "version": 1,
+                    "content": [{"type": "paragraph", "content": [{"type": "text", "text": inquiry}]}],
+                }
+            else:
+                fields[self.inquiry_field] = inquiry
         else:
             new_label = self.inquiry_label(inquiry)
             current = await self._request("GET", f"/rest/api/3/issue/{key}", params={"fields": "labels"})
@@ -226,6 +287,9 @@ class JiraServiceManagement:
                 ops.append({"add": new_label})
             if ops:
                 payload["update"] = {"labels": ops}
+        # Everything is looked up and validated before the first write, so a missing option fails cleanly.
+        if owner_external_id:
+            await self._request("PUT", f"/rest/api/3/issue/{key}/assignee", json={"accountId": owner_external_id})
         await self._request("PUT", f"/rest/api/3/issue/{key}", json=payload)
 
     async def add_private_note(self, external_id: str, text: str) -> str:

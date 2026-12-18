@@ -86,7 +86,7 @@ def test_ignored_event_and_unknown_system(app):
     assert c.post("/webhooks/zendesk", content=b"{}").status_code == 404
 
 
-def test_live_mode_requires_working_as(app):
+def test_live_mode_needs_a_rep_account_to_act(app):
     c = TestClient(app)
     post(c)
     [t] = tickets(app)
@@ -95,9 +95,19 @@ def test_live_mode_requires_working_as(app):
     assert login.status_code == 200
     s = c.get("/api/state").json()
     assert s["mode"] == "live" and s["me"]["staff_id"] is None and "demo" not in s
+    assert s["me"]["role"] == "admin" and s["me"]["can_switch_staff"] is False
     assert s["capabilities"]["ticketing"] == "fake" and s["capabilities"]["model"] is False
     r = c.post(f"/api/tickets/{t.id}/confirm-routing")
-    assert r.status_code == 409 and "working as" in r.json()["error"]
-    assert c.post("/api/me", json={"staff_id": t.owner}).status_code == 200
-    assert c.post(f"/api/tickets/{t.id}/confirm-routing").status_code == 200
+    assert r.status_code == 409 and "rep account" in r.json()["error"]
+    assert c.post("/api/me", json={"staff_id": t.owner}).status_code == 409
     assert c.post("/api/demo/reset").status_code == 404
+    r = c.post("/api/users", json={"username": "owner.rep", "password": "first-password-1", "staff_id": t.owner})
+    assert r.status_code == 201
+    c.post("/logout")
+    c.post("/login", data={"username": "owner.rep", "password": "first-password-1"})
+    assert c.post(
+        "/api/account/password",
+        json={"current_password": "first-password-1", "new_password": "second-password-2"},
+    ).status_code == 200
+    assert c.get("/api/state").json()["me"]["staff_id"] == t.owner
+    assert c.post(f"/api/tickets/{t.id}/confirm-routing").status_code == 200

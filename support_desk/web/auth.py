@@ -1,19 +1,26 @@
-"""Login, session checks and the same-origin check.
+"""Login, sessions, roles and the same-origin check.
 
-One desk login (spec section 8). The session cookie is signed with the secret
-key by Starlette's SessionMiddleware (httponly, samesite=lax).
+The admin account comes from the environment; rep accounts live in the users
+table (support_desk.accounts). The session cookie is signed with the secret
+key by Starlette's SessionMiddleware (httponly, samesite=lax). Every request
+re-checks that the account still exists, is active and is linked to a staff
+member in the team file, and that its password has not changed since login.
 """
 
 from __future__ import annotations
 
 import hmac
 import html
+import secrets
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+
+from support_desk.accounts import Accounts, fingerprint
 
 
 class ApiError(Exception):
@@ -27,15 +34,22 @@ class NotLoggedIn(Exception):
     """Raised for page requests without a session; answered with a redirect."""
 
 
-MAX_FAILURES = 5
+MAX_FAILURES = 5  # per user name and address
+MAX_ADDRESS_FAILURES = 20  # per address, whatever the user name
 WINDOW_SECONDS = 300
 
 
 class LoginLimiter:
-    """Simple in-process limit on failed logins per client address."""
+    """Simple in-process limit on failed logins per user name and address, and per address."""
 
-    def __init__(self, max_failures: int = MAX_FAILURES, window: float = WINDOW_SECONDS):
+    def __init__(
+        self,
+        max_failures: int = MAX_FAILURES,
+        window: float = WINDOW_SECONDS,
+        max_address_failures: int = MAX_ADDRESS_FAILURES,
+    ):
         self.max = max_failures
+        self.max_address = max_address_failures
         self.window = window
         self.failures: dict[str, deque] = defaultdict(deque)
 
@@ -55,14 +69,89 @@ class LoginLimiter:
     def clear(self, key: str) -> None:
         self.failures.pop(key, None)
 
+    def address_blocked(self, address: str) -> bool:
+        return len(self._trim("@address:" + address)) >= self.max_address
+
+    def fail_address(self, address: str) -> None:
+        self._trim("@address:" + address).append(time.monotonic())
+
+
+@dataclass(frozen=True)
+class Identity:
+    user: str
+    role: str  # "admin" or "rep"
+    account_id: int | None  # None for the admin from the environment
+    staff_id: str | None  # the linked staff member of a rep account
+    must_change_password: bool = False
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+_UNSET = object()
+
+
+def identity(request: Request) -> Identity | None:
+    """Who is logged in, re-checked against the account on every request."""
+    cached = getattr(request.state, "identity", _UNSET)
+    if cached is not _UNSET:
+        return cached
+    who = _resolve(request)
+    if who is None and request.session:
+        request.session.clear()
+    request.state.identity = who
+    return who
+
+
+def _resolve(request: Request) -> Identity | None:
+    session = request.session
+    kind = session.get("kind")
+    if kind == "env":
+        settings = request.app.state.settings
+        if session.get("user") != settings.admin_user:
+            return None
+        return Identity(user=settings.admin_user, role="admin", account_id=None, staff_id=None)
+    if kind == "account":
+        accounts: Accounts = request.app.state.accounts
+        uid = session.get("uid")
+        if not isinstance(uid, int):
+            return None
+        row = accounts.session_user(uid, session.get("fp", ""))
+        if row is None:
+            return None
+        return Identity(
+            user=row.username,
+            role=row.role,
+            account_id=row.id,
+            staff_id=row.staff_id if row.role == "rep" else None,
+            must_change_password=row.must_change_password,
+        )
+    return None
+
 
 def logged_in(request: Request) -> bool:
-    return bool(request.session.get("user"))
+    return identity(request) is not None
 
 
-def require_session(request: Request) -> None:
-    if not logged_in(request):
+# Paths a user who must change their password may still call.
+PASSWORD_CHANGE_PATHS = {"/api/state", "/api/account/password"}
+
+
+def require_session(request: Request) -> Identity:
+    who = identity(request)
+    if who is None:
         raise ApiError(401, "Log in first.")
+    if who.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
+        raise ApiError(403, "Change your password first.")
+    return who
+
+
+def require_admin(request: Request) -> Identity:
+    who = require_session(request)
+    if not who.is_admin:
+        raise ApiError(403, "Only the admin can do this.")
+    return who
 
 
 def same_origin(request: Request) -> None:
@@ -132,17 +221,31 @@ def router() -> APIRouter:
         same_origin(request)
         settings = request.app.state.settings
         limiter: LoginLimiter = request.app.state.login_limiter
-        key = _client(request)
-        if limiter.blocked(key):
+        address = _client(request)
+        name_key = f"{username.strip().lower()}|{address}"
+        if limiter.blocked(name_key) or limiter.address_blocked(address):
             return login_page(request, "Too many failed attempts. Try again in a few minutes.", 429)
-        ok_user = hmac.compare_digest(username.encode(), settings.admin_user.encode())
+        ok_user = hmac.compare_digest(username.strip().lower().encode(), settings.admin_user.lower().encode())
         ok_pass = hmac.compare_digest(password.encode(), settings.admin_password.encode())
+        account = None
         if not (ok_user and ok_pass):
-            limiter.fail(key)
-            return login_page(request, "User or password is not correct.", 401)
-        limiter.clear(key)
+            if not ok_user:
+                account = request.app.state.accounts.authenticate(username, password)
+            if account is None:
+                limiter.fail(name_key)
+                limiter.fail_address(address)
+                return login_page(request, "User or password is not correct.", 401)
+        limiter.clear(name_key)
+        # A fresh session on every login.
         request.session.clear()
-        request.session["user"] = settings.admin_user
+        request.session["nonce"] = secrets.token_urlsafe(12)
+        if account is None:
+            request.session["kind"] = "env"
+            request.session["user"] = settings.admin_user
+        else:
+            request.session["kind"] = "account"
+            request.session["uid"] = account.id
+            request.session["fp"] = fingerprint(account.password_hash)
         return RedirectResponse("/", status_code=303)
 
     @r.post("/logout")

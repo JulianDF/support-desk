@@ -18,14 +18,16 @@ Module: `support_desk/connectors/jira_service_management.py`.
 | `JIRA_BASE_URL` | Site URL, for example `https://your-site.atlassian.net`. |
 | `JIRA_EMAIL`, `JIRA_API_TOKEN` | Basic auth: email plus an Atlassian API token. |
 | `JIRA_WEBHOOK_SECRET` | Secret for webhook verification. Empty means every webhook is rejected. |
-| `JIRA_INQUIRY_FIELD` | Optional. A custom field id such as `customfield_10050`. The inquiry type is written as a plain string, which fits a single-line text field. Empty means a label is used. |
+| `JIRA_INQUIRY_FIELD` | Optional. A custom field id such as `customfield_10050`. Single-line text fields receive a string, paragraph text fields a one-paragraph Atlassian Document Format value, single-select fields `{"value": "<option>"}`. Empty means a label is used. |
 | `JIRA_PRIORITY_MAP` | Optional extra, not in the spec. Maps desk priorities to Jira priority names, for example `P1=Highest,P2=High`. Defaults: P1 Highest, P2 High, P3 Medium, P4 Low. The names must exist in your Jira site. |
 
 ### Endpoints used
 
 - `PUT /rest/api/3/issue/{key}/assignee` with `{"accountId": "..."}`. Success is 204. Used when the owner has an `external_ids.jira` account id in the team file.
 - `GET /rest/api/3/issue/{key}?fields=labels` (label mode only), to remove an earlier `inquiry-*` label before adding the new one.
-- `PUT /rest/api/3/issue/{key}` with `{"fields": {"priority": {"name": "High"}}}` plus either `"update": {"labels": [{"add": "inquiry-technical-support"}, {"remove": "..."}]}` (default) or `"fields": {"<JIRA_INQUIRY_FIELD>": "<inquiry>"}`. Success is 204.
+- `GET /rest/api/3/field` (custom field mode only, once per process, result cached). Finds the field by `id` and reads `schema.type` (`option` is a single select, `string` is text) and `schema.custom` (a value ending in `:textarea` is paragraph text, which takes Atlassian Document Format). Any other type, or an id that is not listed, raises a `ConnectorError`.
+- `GET /rest/api/3/issue/{key}/editmeta` (single-select only), to read the field's `allowedValues`. The inquiry name is matched to an option ignoring case. When no option matches, or the field is not editable on that issue, a `ConnectorError` names the problem and lists the existing options, and nothing has been written yet (the lookups run before the assignee and field writes).
+- `PUT /rest/api/3/issue/{key}` with `{"fields": {"priority": {"name": "High"}}}` plus either `"update": {"labels": [{"add": "inquiry-technical-support"}, {"remove": "..."}]}` (default) or `"fields": {"<JIRA_INQUIRY_FIELD>": ...}` where the value is a string (text), an ADF document (paragraph text) or `{"value": "<option>"}` (single select). Success is 204.
 - `POST /rest/servicedeskapi/request/{key}/comment` with `{"body": "<plain text>", "public": false}`. Success is 201 and the response `id` is returned as the note id. `public: false` makes it an internal note. The body is a plain string, not Atlassian Document Format.
 - Auth on all calls: `Authorization: Basic base64(email:api_token)`.
 
@@ -54,6 +56,7 @@ The parser reads `issue.key`, `fields.summary`, `fields.description` (Atlassian 
 
 - Create request comment, `CommentCreateDTO` (`body` string, `public` boolean, "private/internal (false)"), 201 response with `id`: the official OpenAPI document for the Jira Service Management Cloud REST API, https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json (the HTML reference page https://developer.atlassian.com/cloud/jira/service-desk/rest/api-group-request/ was truncated when fetched).
 - Assign issue (`accountId` body, 204, `null` unassigns, `-1` default assignee), Edit issue (`fields` and `update` with `add` and `remove` operations, 204): the official OpenAPI document https://dac-static.atlassian.com/cloud/jira/platform/swagger-v3.v3.json.
+- Get fields (`GET /rest/api/3/field`, returns `id`, `custom`, `schema` with `type` and `custom`, no permission required, anonymous allowed), Get edit issue metadata (`GET /rest/api/3/issue/{key}/editmeta`, `fields` with `schema` and `allowedValues`), and the Edit issue note that single-line custom fields (`textfield`) take a string while `textarea` custom fields take Atlassian Document Format: the OpenAPI document above (the HTML reference pages were truncated when fetched, so the OpenAPI text was read instead). Read on 2026-12-18.
 - Basic auth with email and API token: https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/
 - Admin webhook secret, `X-Hub-Signature` header in the form `method=signature`, HMAC over the body, constant-time compare, test vector: https://developer.atlassian.com/cloud/jira/platform/webhooks/
 
@@ -62,7 +65,7 @@ The parser reads `issue.key`, `fields.summary`, `fields.description` (Atlassian 
 - The shape of the `jira:issue_created` payload was not seen as an official example. The page above says the `issue` object matches the Get issue response, and its example shows `summary`, `created`, `description`, `labels` and `priority`. That page does not mention `reporter` in the payload. Reading `reporter` rests on the Get issue response shape and is untested.
 - The Automation "Send web request" documentation page could not be fetched (404). That Automation can add custom headers was only seen in secondary Atlassian pages and community posts (Data Center knowledge base, community threads). The smart values in the custom body above (`{{issue.key}}`, `.jsonEncode` and so on) and the exact name of the "Issue data" body option are from memory and unconfirmed. The shared-secret header name `X-Webhook-Secret` is this project's choice.
 - Whether Automation in Jira Cloud sends a `webhookEvent` field in the built-in "Issue data" body was not confirmed. The parser accepts a payload without `webhookEvent` and ignores one with another event.
-- The inquiry custom field is written as a plain string. A select-list field would need `{"value": "..."}`, which is not implemented.
+- Single-select writes use `{"value": "<option>"}`; the `{"value": ...}` shape is the one the Jira Cloud platform documents for select fields in Edit issue, but this project's code was exercised only against a local mock transport. Option ids (`{"id": "..."}`) are not used. Fields of type `array` (multi-select, checkboxes), cascading selects and others are refused. Options of context-specific fields are read from `editmeta` of the issue being updated, not from the field context endpoints.
 - Jira priority names are site specific. `JIRA_PRIORITY_MAP` exists for that reason. Whether the account used has Edit issues and Assign issues permission on the project is up to the user.
 - The 429 rate limit response and retry behaviour are not handled beyond raising `ConnectorError`.
 
@@ -75,7 +78,7 @@ Module: `support_desk/connectors/hubspot.py`. Read only.
 | Variable | Meaning |
 | --- | --- |
 | `SUPPORT_DESK_CRM=hubspot` | Selects this connector. |
-| `HUBSPOT_ACCESS_TOKEN` | Access token of a private app. Needs read scopes for contacts and companies (`crm.objects.contacts.read`, `crm.objects.companies.read`). |
+| `HUBSPOT_ACCESS_TOKEN` | A service key (Development, Keys, Service Keys), or the access token of a private app on accounts that still have private apps. Needs read scopes for contacts and companies (`crm.objects.contacts.read`, `crm.objects.companies.read`). |
 | `HUBSPOT_BASE_URL` | Defaults to `https://api.hubapi.com`. |
 | `HUBSPOT_TIER_PROPERTY` | Internal name of a company property that holds the support tier. The value is passed on as the tier. Empty means no tier is read. |
 
@@ -98,7 +101,7 @@ No contact, no associated company, or a 404 gives `None` (the desk then uses the
 
 - HubSpot's current documentation is organised around date-versioned paths (the pages show `/crm/objects/2026-09/...`, for example `GET /crm/objects/2026-09/contact/{id}/associations/company`) and links the v3 and v4 APIs as the previous version. The paths used here (`/crm/v3/...`, `/crm/v4/...`) are the previous, still documented style and the ones named in the task. I did not confirm from a page that they are still served in December 2026. If they are retired, only the three path strings in `hubspot.py` need to change.
 - The v4 per-record association response shape (`results[].toObjectId`) was confirmed only from the batch read example on those pages (`to[].toObjectId`), not from a single-record example.
-- Bearer-token authentication of private apps was not on the pages fetched; it is from memory of HubSpot's authentication documentation.
+- Bearer-token authentication was not on the pages fetched. Checked on 2026-12-18 against a free HubSpot account on the EU data centre: a service key sent as `Authorization: Bearer` to `https://api.hubapi.com` was accepted, and the three calls above (`/crm/v3` contact search, `/crm/v4` associations, `/crm/v3` company read) returned the expected shapes. That account offered service keys only; private apps were not available on it.
 - Seats, CSM and other account fields are not read; `Account.seats` and `csm` stay empty.
 - Pagination (more than one associated company) is not followed; the first company is used.
 

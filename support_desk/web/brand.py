@@ -254,7 +254,7 @@ def content_type(path: Path) -> str:
 # -------------------------------------------------------------------- routes
 
 
-def router(require_session, same_origin) -> APIRouter:
+def router(require_session, require_admin, same_origin) -> APIRouter:
     r = APIRouter()
 
     def brands(request: Request) -> BrandStore:
@@ -279,7 +279,7 @@ def router(require_session, same_origin) -> APIRouter:
             },
         )
 
-    @r.post("/api/brand", dependencies=[Depends(require_session), Depends(same_origin)])
+    @r.post("/api/brand", dependencies=[Depends(require_admin), Depends(same_origin)])
     async def post_brand(
         request: Request,
         product_name: str | None = Form(None),
@@ -304,7 +304,7 @@ def router(require_session, same_origin) -> APIRouter:
         except BrandError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
-    @r.delete("/api/brand", dependencies=[Depends(require_session), Depends(same_origin)])
+    @r.delete("/api/brand", dependencies=[Depends(require_admin), Depends(same_origin)])
     def delete_brand(request: Request):
         return brands(request).reset()
 

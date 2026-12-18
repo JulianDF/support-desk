@@ -36,8 +36,8 @@ def build_ticketing(env: Mapping[str, str]) -> TicketingSystem | None:
 
 def build_crm(env: Mapping[str, str]) -> CRM | None:
     kind = (env.get("SUPPORT_DESK_CRM") or "").strip().lower()
-    if kind == "hubspot":
-        token = env.get("HUBSPOT_ACCESS_TOKEN", "")
+    token = env.get("HUBSPOT_ACCESS_TOKEN", "")
+    if kind == "hubspot" or (not kind and token):
         if not token:
             return None
         from support_desk.connectors.hubspot import HubSpotCRM

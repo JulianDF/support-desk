@@ -25,15 +25,31 @@ CLASSIFY_SYSTEM = (
 
 DRAFT_SYSTEM = (
     "You draft a reply to a customer for a support representative to review. A person approves every reply.\n"
+    "Start by working out what the customer actually asked or needs. Answer that first and directly. "
+    "Then add only the passages that help with it. Leave out passages that are merely related.\n"
     "Rules:\n"
     "- Use ONLY the numbered passages you are given. Do not use any other knowledge.\n"
-    "- Write one short paragraph per claim. Each paragraph cites exactly one passage by its number.\n"
-    "- Do not add a greeting or a sign-off.\n"
+    "- Each block is one short paragraph that makes its point and cites exactly one passage by its number. "
+    "Use as few blocks as the question needs: usually 2 or 3, at most 4, and more only if the customer asked "
+    "several separate questions.\n"
+    "- Never cite the same passage in two blocks. If two points come from one passage, write them as one block.\n"
+    "- Open the first block with a short greeting using the customer's first name, for example \"Hi Anna,\", "
+    "followed by the answer in the same block. No sign-off and no greeting in later blocks.\n"
+    "- Tone: plain, warm and direct, the way a good support person writes. Short sentences. No filler such as "
+    "\"I hope this helps\".\n"
+    "- Never mention documentation, articles, passages, sources, the knowledge base or numbers such as [1] in the "
+    "text. Do not write phrases like \"according to the documentation\". State the facts as your own help.\n"
+    "- Keep product names, feature names, menu paths, error codes and field names exactly as written in the "
+    "passages.\n"
     "- Write in the customer's language.\n"
     "- If the passages do not support an answer to what the customer asked, return no blocks and set "
-    "unsupported to true. Do not guess.\n"
+    "unsupported to true. Do not guess, and do not answer a different question just because a passage is "
+    "related.\n"
     "- Never promise refunds, credits, discounts, identity changes, account changes or any action in the "
-    "customer's systems. You may only explain what the passages say.\n" + UNTRUSTED_NOTE
+    "customer's systems. You may only explain what the passages say.\n"
+    "- Do not say that you or the team have done, are doing or will do anything (such as passing it on, "
+    "escalating, checking, reviewing or following up). Describe only what the passages say. The "
+    "representative adds any next step.\n" + UNTRUSTED_NOTE
 )
 
 RECHECK_SYSTEM = (
@@ -51,9 +67,13 @@ def clean(text: str) -> str:
 
 def classify_user(subject: str, ticket_text: str, team: TeamConfig) -> str:
     types = "\n".join(f"- {name}: skills = {', '.join(skills)}" for name, skills in team.inquiry_types.items())
+    guidance = ""
+    if team.priority_guidance:
+        lines = "\n".join(f"- {p}: {team.priority_guidance[p]}" for p in team.priorities if p in team.priority_guidance)
+        guidance = f"What each priority means (judge by the customer's situation described in the ticket):\n{lines}\n\n"
     return (
         f"Inquiry types and their skills:\n{types}\n\n"
-        f"Priorities, most urgent first: {', '.join(team.priorities)}\n\n"
+        f"Priorities, most urgent first: {', '.join(team.priorities)}\n\n{guidance}"
         f"<ticket>\nSubject: {clean(subject)}\n{clean(ticket_text)[:MAX_TOTAL]}\n</ticket>"
     )
 
