@@ -1,0 +1,30 @@
+[
+  {
+    "subject": "Pipeline run failed with a connection timeout",
+    "body": "Hi, our nightly pipeline run failed with a connection timeout. Is it safe to retry the failed run, or will completed batches be replayed?",
+    "customer_name": "Emma Fischer",
+    "customer_email": "emma@northstar.example",
+    "channel": "Email"
+  },
+  {
+    "subject": "We were charged twice on our latest invoice",
+    "body": "Hello, our latest invoice shows two charges for the same service period. Can someone review the line items and arrange a refund if this is a duplicate charge?",
+    "customer_name": "Isabella Rossi",
+    "customer_email": "isabella@alto.example",
+    "channel": "In-app"
+  },
+  {
+    "subject": "Export of all activity since 2019 as a spreadsheet",
+    "body": "Could you send us a full export of every user action since 2019 as a spreadsheet for our auditors?",
+    "customer_name": "Sam Carter",
+    "customer_email": "sam@newco.example",
+    "channel": "Partner portal"
+  },
+  {
+    "subject": "Webhook deliveries arrive twice",
+    "body": "Our endpoint sometimes receives the same webhook event twice and we process it twice. How should we handle duplicate events?",
+    "customer_name": "Noah Becker",
+    "customer_email": "noah@lumen.example",
+    "channel": "Chat"
+  }
+]

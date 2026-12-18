@@ -1,0 +1,98 @@
+[
+  {
+    "id": "KB-104",
+    "title": "Retry a failed pipeline run",
+    "section": "Run recovery",
+    "updated": "12 Oct 2026",
+    "passages": [
+      {
+        "heading": "Before you retry",
+        "text": "Open Pipelines, select the affected pipeline, and open the Runs tab. Select the failed run to view its error details."
+      },
+      {
+        "heading": "Retrying safely",
+        "text": "For a transient connection timeout, select Retry on the failed run. NovaFlow resumes from the last successful checkpoint; completed batches are not replayed."
+      },
+      {
+        "heading": "When to involve support",
+        "text": "If the retry fails again, send support the run ID and the error code from the run details. Do not repeatedly retry a run that reports an authentication error."
+      }
+    ]
+  },
+  {
+    "id": "KB-218",
+    "title": "Salesforce connection health",
+    "section": "Connectors / Salesforce",
+    "updated": "13 Oct 2026",
+    "passages": [
+      {
+        "heading": "Check connection status",
+        "text": "Go to Connections and open your Salesforce connection. A green Connected status indicates that the stored connection credentials are currently valid."
+      },
+      {
+        "heading": "Timeout versus authentication",
+        "text": "CONNECTION_TIMEOUT indicates that the connector did not receive a response in time. It does not by itself mean that Salesforce credentials have expired."
+      },
+      {
+        "heading": "Reconnect only when needed",
+        "text": "Use Reconnect when the connection shows Authentication required. A workspace administrator must complete the authorization flow."
+      }
+    ]
+  },
+  {
+    "id": "KB-307",
+    "title": "Webhook delivery and retry behavior",
+    "section": "API / Webhooks",
+    "updated": "14 Oct 2026",
+    "passages": [
+      {
+        "heading": "Successful delivery",
+        "text": "Return a 2xx HTTP status within 10 seconds to acknowledge a webhook delivery. A timeout or non-2xx response is recorded as a failed attempt."
+      },
+      {
+        "heading": "Duplicate events",
+        "text": "Webhook delivery is at least once. Use the event_id field as an idempotency key so that repeated deliveries do not create duplicate work."
+      },
+      {
+        "heading": "Investigating delivery failures",
+        "text": "In Developer settings, open Webhook deliveries and select an event to inspect its response status and attempts. Send the event ID to support for further investigation."
+      }
+    ]
+  },
+  {
+    "id": "KB-112",
+    "title": "Invite a teammate to a workspace",
+    "section": "Workspace / Members",
+    "updated": "10 Oct 2026",
+    "passages": [
+      {
+        "heading": "Send an invitation",
+        "text": "Workspace owners and administrators can open Settings, choose Members, and select Invite member. Enter the teammate’s work email and select a role before sending."
+      },
+      {
+        "heading": "Invitation delivery",
+        "text": "An invitation appears as Pending until accepted. An administrator can resend a pending invitation from the Members page. Ask the recipient to check their spam folder."
+      },
+      {
+        "heading": "Choosing a role",
+        "text": "Choose the least privileged role needed for the teammate’s work. Only an existing workspace owner can grant the Owner role."
+      }
+    ]
+  },
+  {
+    "id": "KB-405",
+    "title": "Understand invoice line items",
+    "section": "Billing / Invoices",
+    "updated": "11 Oct 2026",
+    "passages": [
+      {
+        "heading": "Download an invoice",
+        "text": "Billing administrators can download invoices from Settings, Billing, Invoices. Each invoice lists the service period and billed line items."
+      },
+      {
+        "heading": "Billing disputes",
+        "text": "Questions about duplicate charges, credits, refunds, or prorations must be reviewed by the billing team. Support representatives must not promise an adjustment before that review."
+      }
+    ]
+  }
+]

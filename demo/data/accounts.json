@@ -1,0 +1,72 @@
+{
+  "emma@northstar.example": {
+    "id": "ACC-0284",
+    "company": "Northstar Commerce",
+    "tier": "Growth",
+    "seats": 42,
+    "csm": "Lea Hoffmann"
+  },
+  "oliver@aster.example": {
+    "id": "ACC-0091",
+    "company": "Aster Labs",
+    "tier": "Enterprise",
+    "seats": 118,
+    "csm": "Jonas Weber"
+  },
+  "ava@fieldwork.example": {
+    "id": "ACC-0172",
+    "company": "Fieldwork Studio",
+    "tier": "Growth",
+    "seats": 28,
+    "csm": "Lea Hoffmann"
+  },
+  "mia@forma.example": {
+    "id": "ACC-0307",
+    "company": "Forma Digital",
+    "tier": "Starter",
+    "seats": 8,
+    "csm": null
+  },
+  "ethan@orbit.example": {
+    "id": "ACC-0189",
+    "company": "Orbit Retail",
+    "tier": "Growth",
+    "seats": 24,
+    "csm": "Jonas Weber"
+  },
+  "noah@lumen.example": {
+    "id": "ACC-0112",
+    "company": "Lumen Systems",
+    "tier": "Growth",
+    "seats": 32,
+    "csm": "Lea Hoffmann"
+  },
+  "isabella@alto.example": {
+    "id": "ACC-0220",
+    "company": "Studio Alto",
+    "tier": "Growth",
+    "seats": 16,
+    "csm": "Jonas Weber"
+  },
+  "lukas@kern.example": {
+    "id": "ACC-0047",
+    "company": "Kern Analytics",
+    "tier": "Enterprise",
+    "seats": 86,
+    "csm": "Lea Hoffmann"
+  },
+  "amelia@cedar.example": {
+    "id": "ACC-0063",
+    "company": "Cedar Group",
+    "tier": "Enterprise",
+    "seats": 152,
+    "csm": "Jonas Weber"
+  },
+  "james@oak.example": {
+    "id": "ACC-0261",
+    "company": "Oak & Co",
+    "tier": "Growth",
+    "seats": 19,
+    "csm": "Lea Hoffmann"
+  }
+}

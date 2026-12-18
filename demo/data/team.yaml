@@ -1,0 +1,209 @@
+# Demo team and routing configuration (fixtures converted from the mock app).
+# Format: see config/team.example.yaml.
+timezone: Europe/Berlin
+inquiry_types:
+  Customer support:
+  - Product guidance
+  Technical support:
+  - Pipelines
+  - Connectors
+  - API & webhooks
+  Billing:
+  - Billing
+  Account access:
+  - Identity & access
+  Complaint:
+  - Complaint
+restricted:
+  Billing: billing
+  Account access: account_access
+  Complaint: complaints
+restricted_reasons:
+  billing: Trained billing specialist
+  account_access: Trained account access specialist
+  complaints: Manager owns complaints
+escalation:
+- tier: Enterprise
+  priority: P1
+  require: on_call
+fallback_supervisors:
+- marcus
+- dana
+tiers:
+- Starter
+- Growth
+- Enterprise
+default_tier: Starter
+priorities:
+- P1
+- P2
+- P3
+- P4
+sla_targets:
+  Enterprise:
+    P1: 60
+    P2: 240
+    P3: 480
+    P4: 960
+  Growth:
+    P1: 120
+    P2: 480
+    P3: 960
+    P4: 1920
+  Starter:
+    P1: 240
+    P2: 720
+    P3: 1440
+    P4: 2880
+review_below_confidence: 80
+# What each priority means, in terms of the customer's situation. Shown to the model.
+priority_guidance:
+  P1: Production is down or customer data has been lost or is at risk, and the customer cannot work around it.
+  P2: A feature, run or integration the customer relies on is failing (also intermittently), wrong or noticeably degraded, or a billing error such as a duplicate charge needs correcting, especially before the next charge; work continues but with a real business impact.
+  P3: A question, a minor problem or a request with a workaround, including a missing invitation or email, and no deadline pressure.
+  P4: A general enquiry, feedback or a cosmetic issue with no impact on the customer's work.
+staff:
+- id: rosa
+  name: Rosa Delgado
+  role: Support representative
+  languages:
+  - English
+  - Spanish
+  inquiries:
+  - Customer support
+  - Technical support
+  skills:
+  - Product guidance
+  - Pipelines
+  - Connectors
+  qualifications: []
+  specialist: false
+  on_call: false
+  shift: 10:00-19:00
+  available: true
+  initials: RD
+  color: purple
+- id: yuki
+  name: Yuki Tanabe
+  role: Support representative
+  languages:
+  - English
+  - Japanese
+  inquiries:
+  - Customer support
+  - Technical support
+  skills:
+  - Product guidance
+  - Connectors
+  - API & webhooks
+  qualifications: []
+  specialist: false
+  on_call: false
+  shift: 10:00-19:00
+  available: true
+  initials: YT
+  color: blue
+- id: diego
+  name: Diego Vargas
+  role: Technical specialist
+  languages:
+  - English
+  - Spanish
+  inquiries:
+  - Technical support
+  skills:
+  - API & webhooks
+  qualifications: []
+  specialist: true
+  on_call: true
+  shift: 11:00-20:00
+  available: true
+  initials: DV
+  color: orange
+- id: hana
+  name: Hana Kowalczyk
+  role: Technical specialist
+  languages:
+  - English
+  - German
+  - Polish
+  inquiries:
+  - Technical support
+  skills:
+  - Pipelines
+  - Connectors
+  qualifications: []
+  specialist: true
+  on_call: false
+  shift: 09:00-18:00
+  available: true
+  initials: HK
+  color: green
+- id: renata
+  name: Renata Silva
+  role: Billing specialist
+  languages:
+  - English
+  - Portuguese
+  inquiries:
+  - Billing
+  skills:
+  - Billing
+  qualifications:
+  - billing
+  specialist: true
+  on_call: false
+  shift: 08:00-17:00
+  available: true
+  initials: RS
+  color: rose
+- id: ben
+  name: Ben Ostrowski
+  role: Account access specialist
+  languages:
+  - English
+  - German
+  inquiries:
+  - Account access
+  skills:
+  - Identity & access
+  qualifications:
+  - account_access
+  specialist: false
+  on_call: false
+  shift: 10:00-19:00
+  available: true
+  initials: BO
+  color: blue
+- id: marcus
+  name: Marcus Oyelaran
+  role: Shift supervisor
+  languages:
+  - English
+  inquiries: []
+  skills: []
+  qualifications: []
+  specialist: false
+  on_call: false
+  shift: 07:00-16:00
+  available: true
+  initials: MO
+  color: slate
+- id: dana
+  name: Dana Whitfield
+  role: Support manager
+  languages:
+  - English
+  - German
+  inquiries:
+  - Complaint
+  skills:
+  - Complaint
+  qualifications:
+  - complaints
+  specialist: false
+  on_call: false
+  shift: 08:00-17:00
+  available: true
+  initials: DW
+  color: purple

@@ -1,0 +1,327 @@
+[
+  {
+    "id": "NF-2048",
+    "external_id": "NF-2048",
+    "subject": "Salesforce sync stopped after a connection timeout",
+    "preview": "Our daily Salesforce sync failed this morning. Is it safe to retry?",
+    "customer_name": "Emma Fischer",
+    "customer_email": "emma@northstar.example",
+    "channel": "Email",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Technical support",
+    "skill": "Pipelines",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "rosa",
+    "confidence": 96,
+    "needs_review": false,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Hi team, our daily Salesforce → Snowflake sync failed at 13:42 with CONNECTION_TIMEOUT. The connection still looks green. Can I retry it without creating duplicate records?\n\nRun ID: run_8f42c. Thanks! — Emma",
+        "time": "13:42"
+      }
+    ],
+    "draft": [
+      {
+        "text": "Hi Emma, thanks for sharing the run ID. A CONNECTION_TIMEOUT means the connector did not receive a response in time; it does not by itself indicate expired Salesforce credentials.",
+        "article_id": "KB-218",
+        "passage": 1
+      },
+      {
+        "text": "For this transient timeout, open the failed run in Pipelines → Runs and select Retry. NovaFlow resumes from the last successful checkpoint, so completed batches are not replayed.",
+        "article_id": "KB-104",
+        "passage": 1
+      },
+      {
+        "text": "If the retry fails again, please send us the latest error code and run ID so we can investigate further.",
+        "article_id": "KB-104",
+        "passage": 2
+      }
+    ],
+    "closing": "Best,\nRosa"
+  },
+  {
+    "id": "NF-2051",
+    "external_id": "NF-2051",
+    "subject": "Webhook events are creating duplicate orders",
+    "preview": "We sometimes receive the same event twice. Can someone look at our integration?",
+    "customer_name": "Oliver Grant",
+    "customer_email": "oliver@aster.example",
+    "channel": "In-app",
+    "language": "English",
+    "tier": "Enterprise",
+    "inquiry": "Customer support",
+    "skill": "Product guidance",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "rosa",
+    "confidence": 62,
+    "needs_review": true,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Hello! Our endpoint sometimes receives the same order event twice. We return 200, but our service creates duplicate orders. Could a webhook specialist review our setup? Example event: evt_78c2.",
+        "time": "13:53"
+      }
+    ],
+    "draft": [
+      {
+        "text": "Hi Oliver, NovaFlow webhooks use at-least-once delivery, so an event may arrive more than once. Use event_id as an idempotency key to prevent duplicate processing.",
+        "article_id": "KB-307",
+        "passage": 1
+      },
+      {
+        "text": "You can inspect the delivery attempts in Developer settings → Webhook deliveries. I can also bring in our API specialist to review the event you shared.",
+        "article_id": "KB-307",
+        "passage": 2
+      }
+    ],
+    "closing": "Best,\nRosa"
+  },
+  {
+    "id": "NF-2046",
+    "external_id": "NF-2046",
+    "subject": "Can you recover records deleted by our custom script?",
+    "preview": "A script removed production rows. We need help getting them back.",
+    "customer_name": "Ava Jensen",
+    "customer_email": "ava@fieldwork.example",
+    "channel": "Email",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Technical support",
+    "skill": "Pipelines",
+    "priority": "P1",
+    "status": "Open",
+    "owner": "rosa",
+    "confidence": 71,
+    "needs_review": true,
+    "unsupported": true,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Our custom post-sync script deleted rows in our production database. Can you recover them or run a restore for us? We have paused the pipeline. We need someone to investigate before we make any further changes.",
+        "time": "12:38"
+      }
+    ],
+    "draft": [],
+    "closing": "Best,\nRosa"
+  },
+  {
+    "id": "NF-2039",
+    "external_id": "NF-2039",
+    "subject": "A teammate has not received their workspace invite",
+    "preview": "We invited a colleague yesterday, but the email has not arrived.",
+    "customer_name": "Mia Rossi",
+    "customer_email": "mia@forma.example",
+    "channel": "Chat",
+    "language": "English",
+    "tier": "Starter",
+    "inquiry": "Customer support",
+    "skill": "Product guidance",
+    "priority": "P3",
+    "status": "Open",
+    "owner": "rosa",
+    "confidence": 98,
+    "needs_review": false,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Hi, I invited a new teammate yesterday and they haven’t received the email. Their status is still Pending. How can I resend it?",
+        "time": "13:11"
+      }
+    ],
+    "draft": [
+      {
+        "text": "Hi Mia, a workspace administrator can resend a pending invitation from Settings → Members. Please also ask your teammate to check their spam folder.",
+        "article_id": "KB-112",
+        "passage": 1
+      }
+    ],
+    "closing": "Best,\nRosa"
+  },
+  {
+    "id": "NF-2028",
+    "external_id": "NF-2028",
+    "subject": "Follow-up: Salesforce connection is working again",
+    "preview": "Thanks, reconnecting fixed it. You can close this one.",
+    "customer_name": "Ethan Brooks",
+    "customer_email": "ethan@orbit.example",
+    "channel": "Email",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Technical support",
+    "skill": "Connectors",
+    "priority": "P3",
+    "status": "Waiting",
+    "owner": "rosa",
+    "confidence": 97,
+    "needs_review": false,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Thanks Rosa, reconnecting Salesforce fixed it. Our next run finished successfully. You can close this one.",
+        "time": "12:18"
+      }
+    ],
+    "draft": [],
+    "closing": "Best,\nRosa"
+  },
+  {
+    "id": "NF-2050",
+    "external_id": "NF-2050",
+    "subject": "Webhook endpoint returns a 504 response",
+    "preview": "Delivery attempts keep failing after ten seconds.",
+    "customer_name": "Noah Wilson",
+    "customer_email": "noah@lumen.example",
+    "channel": "In-app",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Technical support",
+    "skill": "API & webhooks",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "diego",
+    "confidence": 94,
+    "needs_review": false,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Our webhook endpoint responds after roughly 12 seconds and we see 504 failures. What is the timeout window?",
+        "time": "13:49"
+      }
+    ],
+    "draft": [
+      {
+        "text": "Hi Noah, your endpoint needs to return a 2xx HTTP status within 10 seconds to acknowledge delivery. A timeout or non-2xx response is recorded as a failed attempt.",
+        "article_id": "KB-307",
+        "passage": 0
+      }
+    ],
+    "closing": "Best,\nDiego"
+  },
+  {
+    "id": "NF-2044",
+    "external_id": "NF-2044",
+    "subject": "Invoice includes two charges for the same period",
+    "preview": "Please review the charges before our next renewal.",
+    "customer_name": "Isabella Costa",
+    "customer_email": "isabella@alto.example",
+    "channel": "Email",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Billing",
+    "skill": "Billing",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "renata",
+    "confidence": 95,
+    "needs_review": false,
+    "unsupported": false,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Our latest invoice appears to have two charges for October. Can you review the line items and confirm whether a correction is needed?",
+        "time": "13:04"
+      }
+    ],
+    "draft": [
+      {
+        "text": "Hi Isabella, thanks for flagging this. Our billing team will review the charges and service period before confirming whether an adjustment is needed.",
+        "article_id": "KB-405",
+        "passage": 1
+      }
+    ],
+    "closing": "Best,\nRenata"
+  },
+  {
+    "id": "NF-2041",
+    "external_id": "NF-2041",
+    "subject": "Snowflake pipeline is running slower than usual",
+    "preview": "The last two runs took longer than our normal window.",
+    "customer_name": "Lukas Weber",
+    "customer_email": "lukas@kern.example",
+    "channel": "Email",
+    "language": "German",
+    "tier": "Enterprise",
+    "inquiry": "Technical support",
+    "skill": "Pipelines",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "hana",
+    "confidence": 87,
+    "needs_review": false,
+    "unsupported": true,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "Hallo, unsere letzten beiden Snowflake-Läufe waren deutlich langsamer als üblich. Können Sie die Laufzeiten prüfen? Wir haben die Run-IDs angehängt.",
+        "time": "12:58"
+      }
+    ],
+    "draft": [],
+    "closing": "Viele Grüße,\nHana"
+  },
+  {
+    "id": "NF-2037",
+    "external_id": "NF-2037",
+    "subject": "Workspace access after changing our SSO provider",
+    "preview": "Our administrator cannot log in after the migration.",
+    "customer_name": "Amelia Hart",
+    "customer_email": "amelia@cedar.example",
+    "channel": "In-app",
+    "language": "English",
+    "tier": "Enterprise",
+    "inquiry": "Account access",
+    "skill": "Identity & access",
+    "priority": "P1",
+    "status": "Open",
+    "owner": "ben",
+    "confidence": 90,
+    "needs_review": false,
+    "unsupported": true,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "We changed our SSO provider and our workspace administrator cannot log in. Please help us verify access and plan the next steps.",
+        "time": "12:24"
+      }
+    ],
+    "draft": [],
+    "closing": "Best,\nBen"
+  },
+  {
+    "id": "NF-2032",
+    "external_id": "NF-2032",
+    "subject": "Follow-up on repeated support handoffs",
+    "preview": "We would like a manager to review our experience.",
+    "customer_name": "James Bennett",
+    "customer_email": "james@oak.example",
+    "channel": "Email",
+    "language": "English",
+    "tier": "Growth",
+    "inquiry": "Complaint",
+    "skill": "Complaint",
+    "priority": "P2",
+    "status": "Open",
+    "owner": "dana",
+    "confidence": 93,
+    "needs_review": false,
+    "unsupported": true,
+    "messages": [
+      {
+        "sender": "customer",
+        "text": "We have explained this issue to three different people this week. Could a support manager review the handoffs and help us agree a clear next step?",
+        "time": "12:02"
+      }
+    ],
+    "draft": [],
+    "closing": "Best,\nDana"
+  }
+]
