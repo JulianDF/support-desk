@@ -70,7 +70,9 @@ class HubSpotCRM:
             return None
         contact_id = str(results[0]["id"])
 
-        assoc = await self._request("GET", f"/crm/v4/objects/contacts/{quote(contact_id, safe='')}/associations/companies")
+        assoc = await self._request(
+            "GET", f"/crm/v4/objects/contacts/{quote(contact_id, safe='')}/associations/companies"
+        )
         companies = assoc.get("results") or []
         if not companies:
             return None

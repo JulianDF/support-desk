@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,25 +8,31 @@ version = "0.1.0"
 description = "AI-assisted routing and cited reply drafts for support tickets"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
-  "fastapi",
-  "uvicorn[standard]",
-  "pydantic>=2.7",
-  "sqlalchemy>=2",
-  "psycopg[binary]>=3",
-  "httpx",
-  "pyyaml",
-  "python-multipart",
-  "itsdangerous",
-  "mcp",
-  "tzdata",
+  "fastapi>=0.168,<1",
+  "uvicorn[standard]>=0.58,<1",
+  "pydantic>=2.14,<3",
+  "sqlalchemy>=2.1,<3",
+  "psycopg[binary]>=3.3,<4",
+  "httpx>=0.29,<1",
+  "pyyaml>=6,<7",
+  "python-multipart>=0.0.36,<1",
+  "itsdangerous>=2.2,<3",
+  "mcp>=2.3,<3",
+  "tzdata>=2026.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/JulianDF/support-desk"
+Repository = "https://github.com/JulianDF/support-desk"
+Issues = "https://github.com/JulianDF/support-desk/issues"
+
 [project.optional-dependencies]
-anthropic = ["anthropic"]
-openai = ["openai"]
-dev = ["pytest", "pytest-asyncio", "respx"]
+anthropic = ["anthropic>=2.22,<3"]
+openai = ["openai>=3.72,<4"]
+dev = ["pytest>=9,<10", "pytest-asyncio>=1.5,<2"]
 
 [tool.setuptools.packages.find]
 include = ["support_desk*", "demo*"]
@@ -40,3 +46,15 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["reference", ".venv"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI parameter defaults are not mutable defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Body"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

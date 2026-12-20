@@ -14,12 +14,14 @@ SECRET = "s3cret"
 class FakeJira:
     """A tiny local Jira: records requests and answers like the documented endpoints."""
 
-    def __init__(self, labels=None, fail_on=None, field_schema=None, options=None):
+    def __init__(self, labels=None, fail_on=None, field_schema=None, options=None, comments=None, comment_reply=None):
         self.calls: list[httpx.Request] = []
         self.field_schema = field_schema if field_schema is not None else {"type": "string", "custom": "x:textfield"}
         self.options = options if options is not None else ["Billing", "Technical support"]
         self.labels = labels or []
         self.fail_on = fail_on
+        self.comments = comments or []  # (id, body, public) already on the request
+        self.comment_reply = comment_reply  # a Response to answer comment creation with
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
@@ -41,7 +43,18 @@ class FakeJira:
         if path.startswith("/rest/api/3/issue/") and request.method == "PUT":
             return httpx.Response(204)
         if path.endswith("/comment") and request.method == "POST":
+            if self.comment_reply is not None:
+                return self.comment_reply
             return httpx.Response(201, json={"id": "1000", "body": "x", "public": False})
+        if path.endswith("/comment") and request.method == "GET":
+            q = request.url.params
+            rows = [c for c in self.comments
+                    if (q.get("public") != "false" or not c[2]) and (q.get("internal") != "false" or c[2])]
+            start, limit = int(q.get("start", 0)), int(q.get("limit", 50))
+            page = rows[start:start + limit]
+            return httpx.Response(200, json={
+                "start": start, "limit": limit, "size": len(page), "isLastPage": start + limit >= len(rows),
+                "values": [{"id": i, "body": b, "public": p} for i, b, p in page]})
         return httpx.Response(404)
 
 
@@ -215,3 +228,67 @@ async def test_network_error():
     with pytest.raises(ConnectorError) as e:
         await j.add_private_note("SD-1", "x")
     assert e.value.status is None
+
+
+async def test_update_ticket_leaves_held_fields_untouched():
+    # None = held until a rep confirms (M6, H3): no priority field, no inquiry label or field.
+    j, fake = make(FakeJira(labels=["inquiry-billing"]))
+    await j.update_ticket("SD-1", owner_external_id="acc-1", inquiry=None, priority=None)
+    assert [(c.method, c.url.path) for c in fake.calls] == [("PUT", "/rest/api/3/issue/SD-1/assignee")]
+    j, fake = make(FakeJira(labels=[]))
+    await j.update_ticket("SD-1", owner_external_id=None, inquiry="Billing", priority=None)
+    body = json.loads(fake.calls[-1].content)
+    assert body["fields"] == {} and body["update"]["labels"] == [{"add": "inquiry-billing"}]
+    j, fake = make(inquiry_field="customfield_10050")
+    await j.update_ticket("SD-1", owner_external_id=None, inquiry=None, priority="P2")
+    assert [c.url.path for c in fake.calls] == ["/rest/api/3/issue/SD-1"]
+    assert json.loads(fake.calls[0].content) == {"fields": {"priority": {"name": "High"}}}
+
+
+async def test_comment_created_without_readable_id_is_not_a_failure():
+    j, fake = make(FakeJira(comment_reply=httpx.Response(201, text="")))
+    assert await j.add_private_note("SD-1", "Draft reply") == ""
+    assert json.loads(fake.calls[0].content)["public"] is False
+
+
+async def test_list_notes_reads_internal_comments_across_pages():
+    comments = [(str(i), f"note {i}", False) for i in range(150)] + [("p1", "public reply", True)]
+    j, fake = make(FakeJira(comments=comments))
+    notes = await j.list_notes("SD-1")
+    assert len(notes) == 150 and notes[0] == ("0", "note 0") and ("p1", "public reply") not in notes
+    first = fake.calls[0]
+    assert first.method == "GET" and first.url.path == "/rest/servicedeskapi/request/SD-1/comment"
+    assert first.url.params["public"] == "false" and first.url.params["internal"] == "true"
+    assert len(fake.calls) == 2 and fake.calls[1].url.params["start"] == "100"
+
+
+async def test_service_retry_finds_the_jira_note_instead_of_posting_again():
+    """M7 end to end against the local Jira: the first POST is created but answered with an error."""
+    from support_desk.models import Account
+    from support_desk.service import Desk
+    from support_desk.store import Store
+    from support_desk.team import load_team
+    from tests.fakes import EXAMPLE_TEAM, FakeCRM, FakeKB, FakeModel, FixedClock, incoming
+
+    class Flaky(FakeJira):
+        def __call__(self, request):
+            if request.url.path.endswith("/comment") and request.method == "POST":
+                self.calls.append(request)
+                body = json.loads(request.content)
+                self.comments.append((str(2000 + len(self.comments)), body["body"], body["public"]))
+                return httpx.Response(502, json={"errorMessages": ["Bad gateway"]})  # created, answer lost
+            return super().__call__(request)
+
+    fake = Flaky()
+    j, _ = make(fake)
+    store = Store("sqlite://")
+    store.create_all()
+    desk = Desk(team=load_team(EXAMPLE_TEAM), store=store, clock=FixedClock(), ticketing=j,
+                crm=FakeCRM({"pat@example.test": Account(id="A", tier="Gold")}), kb=FakeKB(), model=FakeModel())
+    t = await desk.ingest(incoming("SD-1"))
+    t = await desk.approve(t.id, t.owner)
+    assert t.approved[0].note_error and "HTTP 502" in t.approved[0].note_error
+    t = await desk.retry_note(t.id, t.owner)
+    posts = [c for c in fake.calls if c.method == "POST" and c.url.path.endswith("/comment")]
+    assert len(posts) == 1 and all(json.loads(p.content)["public"] is False for p in posts)
+    assert t.approved[0].note_ref == "2000" and t.approved[0].note_error is None

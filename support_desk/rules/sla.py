@@ -10,7 +10,7 @@ in real time.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from support_desk.models import TeamConfig, Ticket
@@ -67,7 +67,7 @@ def parse_calendar(business_hours: dict[str, list[str]] | None, holidays: list[d
                 )
             parsed.append((start, end))
         parsed.sort()
-        for (_, e1), (s2, _) in zip(parsed, parsed[1:]):
+        for (_, e1), (s2, _) in zip(parsed, parsed[1:], strict=False):
             if s2 < e1:
                 raise ValueError(f"business_hours.{day}: ranges overlap")
         cal[DAYS.index(day)] = parsed
@@ -76,10 +76,14 @@ def parse_calendar(business_hours: dict[str, list[str]] | None, holidays: list[d
     return cal
 
 
-def _calendar(team: TeamConfig) -> Calendar | None:
+def calendar_of(team: TeamConfig) -> Calendar | None:
+    """The team's parsed business-hours calendar, or None when it has none (cached)."""
     if team._sla_calendar is None:
         team._sla_calendar = parse_calendar(team.business_hours, team.holidays) or False
     return team._sla_calendar or None
+
+
+_calendar = calendar_of
 
 
 def _at(day: date, minute: int, tz: ZoneInfo) -> datetime:
@@ -89,7 +93,7 @@ def _at(day: date, minute: int, tz: ZoneInfo) -> datetime:
         local = datetime.combine(day + timedelta(days=1), time(0, 0), tzinfo=tz)
     else:
         local = datetime.combine(day, time(h, m), tzinfo=tz)
-    return local.astimezone(timezone.utc)
+    return local.astimezone(UTC)
 
 
 def _intervals(team: TeamConfig, cal: Calendar, day: date) -> Iterator[tuple[datetime, datetime]]:
@@ -104,7 +108,7 @@ def _intervals(team: TeamConfig, cal: Calendar, day: date) -> Iterator[tuple[dat
 def _open_seconds(team: TeamConfig, cal: Calendar, start: datetime, end: datetime) -> float:
     """Seconds between start and end (start <= end) that fall inside business hours."""
     tz = ZoneInfo(team.timezone)
-    start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
     total = 0.0
     day, last = start.astimezone(tz).date(), end.astimezone(tz).date()
     while day <= last:
@@ -116,8 +120,17 @@ def _open_seconds(team: TeamConfig, cal: Calendar, start: datetime, end: datetim
     return total
 
 
+def clock_stop(ticket: Ticket, now: datetime) -> datetime:
+    """The first-response clock runs until the first approved reply, then stops."""
+    if ticket.first_response_at is not None and ticket.first_response_at < now:
+        return ticket.first_response_at
+    return now
+
+
 def elapsed_minutes(ticket: Ticket, now: datetime, team: TeamConfig | None = None) -> int:
-    """Whole minutes between arrival and `now`; business minutes only when the team has a calendar."""
+    """Whole minutes between arrival and `now` (or the first response, if earlier); business
+    minutes only when the team has a calendar."""
+    now = clock_stop(ticket, now)
     cal = _calendar(team) if team is not None else None
     if cal is None:
         return int((now - ticket.created_at).total_seconds() // 60)
@@ -127,7 +140,8 @@ def elapsed_minutes(ticket: Ticket, now: datetime, team: TeamConfig | None = Non
 
 
 def deadline_minutes(team: TeamConfig, ticket: Ticket, now: datetime) -> int:
-    """Minutes left to first response; negative once the target is missed."""
+    """Minutes left to first response; negative once the target is missed. After the first
+    response the value is frozen at what was left when it was approved."""
     return team.sla_targets[ticket.tier][ticket.priority] - elapsed_minutes(ticket, now, team)
 
 
@@ -144,7 +158,7 @@ def due_at(team: TeamConfig, ticket: Ticket) -> datetime | None:
     if remaining <= timedelta(0):
         return ticket.created_at
     tz = ZoneInfo(team.timezone)
-    created = ticket.created_at.astimezone(timezone.utc)
+    created = ticket.created_at.astimezone(UTC)
     day = created.astimezone(tz).date()
     for _ in range(SEARCH_DAYS):
         for s, e in _intervals(team, cal, day):
@@ -159,7 +173,10 @@ def due_at(team: TeamConfig, ticket: Ticket) -> datetime | None:
 
 
 def refresh_breach(team: TeamConfig, ticket: Ticket, now: datetime) -> bool:
-    """Set `sla_breached` when the deadline is negative. It never goes back to false."""
+    """Set `sla_breached` when the deadline is negative. It never goes back to false.
+
+    A ticket answered in time is never marked later: the clock stops at the first response.
+    """
     if deadline_minutes(team, ticket, now) < 0:
         ticket.sla_breached = True
     return ticket.sla_breached

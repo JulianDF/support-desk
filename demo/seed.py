@@ -13,9 +13,10 @@ from support_desk.models import (
     DraftBlock,
     Message,
     Passage,
+    SearchHit,
+    TeamConfig,
     Ticket,
 )
-from support_desk.models import TeamConfig
 from support_desk.rules import sla
 from support_desk.team import load_team as _load_team_file
 
@@ -56,6 +57,22 @@ def load_accounts() -> dict[str, Account]:
     return {email: Account(source="crm", **acc) for email, acc in _json("accounts.json").items()}
 
 
+def _prepare(blocks: list[DraftBlock], articles: dict[str, Article], team: TeamConfig) -> list[DraftBlock]:
+    """Give the authored drafts what a live draft gets: a copy of each source and the rule check."""
+    from support_desk.service import prepare_blocks
+
+    out = []
+    for b in blocks:
+        hit = (
+            SearchHit(article=articles[b.article_id], passage=b.passage, score=1.0)
+            if b.article_id in articles
+            else None
+        )
+        prepared = prepare_blocks([b], [hit], team.commitment_words) if hit and b.passage is not None else []
+        out.append(prepared[0] if prepared else b)
+    return out
+
+
 def seed_tickets(now: datetime | None = None) -> list[Ticket]:
     """Build the ten demo tickets.
 
@@ -72,6 +89,7 @@ def seed_tickets(now: datetime | None = None) -> list[Ticket]:
     def at(hhmm: str) -> datetime:
         return datetime.combine(day, time.fromisoformat(hhmm), tzinfo=tz)
 
+    articles = {a.id: a for a in load_articles()}
     tickets: list[Ticket] = []
     for raw in _json("tickets.json"):
         messages = [
@@ -98,7 +116,7 @@ def seed_tickets(now: datetime | None = None) -> list[Ticket]:
             unsupported=raw.get("unsupported", False),
             created_at=messages[0].time,
             messages=messages,
-            draft=[DraftBlock(**b) for b in raw.get("draft", [])],
+            draft=_prepare([DraftBlock(**b) for b in raw.get("draft", [])], articles, team),
             closing=raw.get("closing", ""),
         )
         sla.refresh_breach(team, ticket, clock)

@@ -241,10 +241,13 @@ class JiraServiceManagement:
             raise ConnectorError("edit metadata was not JSON", system=self.name) from exc
         if not isinstance(meta, dict):
             raise ConnectorError(
-                f"field {self.inquiry_field!r} is not editable on this issue (check the project's screens and field context)",
+                f"field {self.inquiry_field!r} is not editable on this issue "
+                "(check the project's screens and field context)",
                 system=self.name,
             )
-        options = [str(o.get("value")) for o in meta.get("allowedValues") or [] if isinstance(o, dict) and o.get("value")]
+        options = [
+            str(o.get("value")) for o in meta.get("allowedValues") or [] if isinstance(o, dict) and o.get("value")
+        ]
         for opt in options:
             if opt.casefold() == inquiry.casefold():
                 return {"value": opt}
@@ -259,13 +262,18 @@ class JiraServiceManagement:
         external_id: str,
         *,
         owner_external_id: str | None,
-        inquiry: str,
-        priority: str,
+        inquiry: str | None,
+        priority: str | None,
     ) -> None:
+        """None for the inquiry or the priority leaves that field in Jira untouched."""
         key = quote(external_id, safe="")
-        fields: dict[str, Any] = {"priority": {"name": self.priority_map.get(priority, priority)}}
+        fields: dict[str, Any] = {}
+        if priority is not None:
+            fields["priority"] = {"name": self.priority_map.get(priority, priority)}
         payload: dict[str, Any] = {"fields": fields}
-        if self.inquiry_field:
+        if inquiry is None:
+            pass
+        elif self.inquiry_field:
             kind = await self._inquiry_field_kind()
             if kind == "select":
                 fields[self.inquiry_field] = await self._select_value(key, inquiry)
@@ -290,15 +298,46 @@ class JiraServiceManagement:
         # Everything is looked up and validated before the first write, so a missing option fails cleanly.
         if owner_external_id:
             await self._request("PUT", f"/rest/api/3/issue/{key}/assignee", json={"accountId": owner_external_id})
-        await self._request("PUT", f"/rest/api/3/issue/{key}", json=payload)
+        if fields or "update" in payload:
+            await self._request("PUT", f"/rest/api/3/issue/{key}", json=payload)
 
     async def add_private_note(self, external_id: str, text: str) -> str:
+        """Create an internal comment (`public: false`). Returns its id, or "" when Jira
+        answered with success but without a readable id: the comment exists, so this is
+        not a failure (a retry would post it twice)."""
         key = quote(external_id, safe="")
         resp = await self._request(
             "POST", f"/rest/servicedeskapi/request/{key}/comment", json={"body": text, "public": False}
         )
         try:
             return str(resp.json()["id"])
-        except (ValueError, KeyError, TypeError) as exc:
-            raise ConnectorError("comment created but response had no id", status=resp.status_code,
-                                 system=self.name) from exc
+        except (ValueError, KeyError, TypeError):
+            return ""
+
+    async def list_notes(self, external_id: str, max_pages: int = 20) -> list[tuple[str, str]]:
+        """Internal comments on the request as (id, body), oldest first.
+
+        GET /rest/servicedeskapi/request/{key}/comment with public=false and
+        internal=true, paged with start and limit (isLastPage ends the loop).
+        """
+        key = quote(external_id, safe="")
+        out: list[tuple[str, str]] = []
+        start, limit = 0, 100
+        for _ in range(max_pages):
+            resp = await self._request(
+                "GET", f"/rest/servicedeskapi/request/{key}/comment",
+                params={"public": "false", "internal": "true", "start": start, "limit": limit},
+            )
+            try:
+                page = resp.json()
+                values = page.get("values") or []
+            except (ValueError, AttributeError) as exc:
+                raise ConnectorError("comment list was not JSON", system=self.name) from exc
+            for c in values:
+                if isinstance(c, dict):
+                    body = c.get("body")
+                    out.append((str(c.get("id", "")), body if isinstance(body, str) else adf_to_text(body)))
+            if page.get("isLastPage", True) or not values:
+                break
+            start += len(values)
+        return out

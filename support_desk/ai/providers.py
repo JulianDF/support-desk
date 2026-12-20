@@ -7,6 +7,8 @@ Structured output:
 Sampling parameters (temperature) are not sent: current reasoning-capable models reject non-default values.
 SDK imports are lazy so the app runs without them installed. Keys are read from the provider's own variable
 and never logged.
+Every call has a timeout (SUPPORT_DESK_LLM_TIMEOUT seconds, default 20) and at most one SDK retry, so a slow
+or unavailable model cannot hold up intake for long: the ticket is routed on defaults first in any case.
 """
 
 from __future__ import annotations
@@ -14,6 +16,9 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from typing import Any, Protocol
+
+DEFAULT_TIMEOUT = 20.0  # seconds per model request; the SDKs' own default is 600
+MAX_RETRIES = 1  # SDK retries after a failed request (the SDKs' own default is 2)
 
 DEFAULTS = {
     "anthropic": {"model": "claude-haiku-5-5", "key_env": "ANTHROPIC_API_KEY"},
@@ -53,7 +58,9 @@ def _fail(exc: Exception) -> ModelError:
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str, api_key: str | None = None, client: Any = None):
+    def __init__(
+        self, model: str, api_key: str | None = None, client: Any = None, timeout: float = DEFAULT_TIMEOUT
+    ):
         self.model = model
         self._transform = None
         if client is None:
@@ -63,7 +70,7 @@ class AnthropicProvider:
                 raise ModelConfigError(
                     "The anthropic package is not installed. Install it with: pip install 'support-desk[anthropic]'"
                 ) from exc
-            client = anthropic.AsyncAnthropic(api_key=api_key)
+            client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=MAX_RETRIES)
             self._transform = getattr(anthropic, "transform_schema", None)
         self.client = client
 
@@ -91,7 +98,9 @@ class AnthropicProvider:
 class OpenAIProvider:
     name = "openai"
 
-    def __init__(self, model: str, api_key: str | None = None, client: Any = None):
+    def __init__(
+        self, model: str, api_key: str | None = None, client: Any = None, timeout: float = DEFAULT_TIMEOUT
+    ):
         self.model = model
         if client is None:
             try:
@@ -100,7 +109,7 @@ class OpenAIProvider:
                 raise ModelConfigError(
                     "The openai package is not installed. Install it with: pip install 'support-desk[openai]'"
                 ) from exc
-            client = openai.AsyncOpenAI(api_key=api_key)
+            client = openai.AsyncOpenAI(api_key=api_key, timeout=timeout, max_retries=MAX_RETRIES)
         self.client = client
 
     async def complete_json(self, system: str, user: str, schema: dict, max_tokens: int) -> dict:
@@ -138,7 +147,21 @@ def build_provider(env: Mapping[str, str]) -> Provider | None:
         raise ModelConfigError(f"SUPPORT_DESK_LLM_PROVIDER is '{name}' but {cfg['key_env']} is not set.")
     model = (env.get("SUPPORT_DESK_LLM_MODEL") or "").strip() or cfg["model"]
     cls = AnthropicProvider if name == "anthropic" else OpenAIProvider
-    return cls(model=model, api_key=key)
+    return cls(model=model, api_key=key, timeout=model_timeout(env))
+
+
+def model_timeout(env: Mapping[str, str]) -> float:
+    """SUPPORT_DESK_LLM_TIMEOUT in seconds (default 20, between 1 and 300)."""
+    raw = (env.get("SUPPORT_DESK_LLM_TIMEOUT") or "").strip()
+    if not raw:
+        return DEFAULT_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError:
+        value = -1.0
+    if not 1 <= value <= 300:
+        raise ModelConfigError("SUPPORT_DESK_LLM_TIMEOUT must be a number of seconds between 1 and 300.")
+    return value
 
 
 def build_model(env: Mapping[str, str]):

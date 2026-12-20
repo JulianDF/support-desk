@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,7 +12,7 @@ class SystemClock:
     frozen = False
 
     def now(self) -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
 
 class FrozenClock:
@@ -24,7 +24,7 @@ class FrozenClock:
         self._at = at
 
     @classmethod
-    def from_snapshot(cls, path: str | Path) -> "FrozenClock":
+    def from_snapshot(cls, path: str | Path) -> FrozenClock:
         """Read {"now": ISO time} from a JSON snapshot file."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls(datetime.fromisoformat(data["now"]))

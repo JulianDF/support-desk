@@ -49,7 +49,8 @@ def test_login_required(anon):
     r = anon.get("/", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert anon.post("/api/tickets/NF-2048/approve").status_code == 401
-    assert anon.get("/healthz").json()["mode"] == "demo"
+    assert anon.get("/healthz").json() == {"status": "ok"}  # no mode or counts without a login
+    assert anon.get("/api/health").status_code == 401
     page = anon.get("/login").text
     assert "admin" in page and "Demo mode" in page
 
@@ -77,7 +78,8 @@ def test_state_shape(client):
     assert len(s["tickets"]) == 10
     rosa = next(p for p in s["team"]["staff"] if p["id"] == "rosa")
     assert {"initials", "color", "role", "shift", "languages", "available", "load"} <= set(rosa)
-    assert rosa["load"] == 5 and rosa["available"] is True
+    # Active workload leaves out Waiting tickets (shown separately): rosa has 4 Open and 1 Waiting.
+    assert rosa["load"] == 4 and rosa["waiting"] == 1 and rosa["available"] is True
     assert "Technical support" in s["team"]["inquiry_types"]
     t = next(t for t in s["tickets"] if t["id"] == "NF-2037")
     assert t["deadline_minutes"] == -60 and t["sla_breached"] is True
@@ -215,7 +217,11 @@ def test_simulate_ticket_through_pipeline(client):
 
     custom = client.post(
         "/api/demo/simulate-ticket",
-        json={"subject": "Hola", "body": "Hola, gracias por favor ayuda con nuestro pipeline run.", "email": "x@y.example"},
+        json={
+            "subject": "Hola",
+            "body": "Hola, gracias por favor ayuda con nuestro pipeline run.",
+            "email": "x@y.example",
+        },
     ).json()
     assert custom["language"] == "Spanish" and custom["owner"]
     assert len(client.get("/api/state").json()["tickets"]) == 14
@@ -228,3 +234,34 @@ def test_static_requires_login(anon):
     client = anon
     assert client.get("/styles.css").status_code == 200
     assert client.get("/../pyproject.toml").status_code == 404
+
+
+def test_demo_seeded_drafts_are_approvable_after_snapshots(client):
+    """The authored demo drafts carry source copies and pass the support check."""
+    s = client.get("/api/state").json()
+    drafted = [t for t in s["tickets"] if t["draft"] and t["status"] != "Resolved"]
+    assert drafted
+    for t in drafted:
+        for b in t["draft"]:
+            assert b["snapshot"] and not b["needs_recheck"], (t["id"], b)
+    for t in drafted:
+        as_(client, t["owner"])
+        r = client.post(f"/api/tickets/{t['id']}/approve")
+        assert r.status_code == 200, (t["id"], r.json())
+        log = client.get("/api/state").json()["demo"]["ticketing_log"][t["id"]]
+        note = [e for e in log if e["kind"] == "private_note"][-1]
+        assert "Approval reference: " in note["payload"]["text"]
+
+
+def test_delete_paragraph_and_sign_off_check_endpoints(client):
+    t = ticket(client, "NF-2048")
+    as_(client, t["owner"])
+    t = client.post("/api/tickets/NF-2048/draft/2/delete").json()
+    assert len(t["draft"]) == 2 and t["history"][-1]["type"] == "deleted"
+    t = client.post("/api/tickets/NF-2048/draft", json={"closing": "Best,\nAnna\nWe will refund 50 EUR."}).json()
+    assert t["closing_check"]
+    r = client.post("/api/tickets/NF-2048/approve")
+    assert r.status_code == 409 and "sign-off" in r.json()["error"]
+    t = client.post("/api/tickets/NF-2048/closing/checked").json()
+    assert t["closing_check"] is None
+    assert client.post("/api/tickets/NF-2048/approve").status_code == 200

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from support_desk.config import load_settings
 from support_desk.web.app import create_app
-from tests.fakes import EXAMPLE_TEAM, FakeTicketing, FixedClock
+from tests.fakes import EXAMPLE_TEAM, FakeTicketing, FixedClock, map_ticketing_accounts
 
 PAYLOAD = {
     "event": "created",
@@ -31,7 +31,8 @@ def app(tmp_path):
             "DATABASE_URL": "sqlite://",
             "SUPPORT_DESK_TEAM_FILE": str(EXAMPLE_TEAM),
             "SUPPORT_DESK_ADMIN_PASSWORD": "a-long-test-password",
-            "SUPPORT_DESK_SECRET_KEY": "test-secret",
+            "SUPPORT_DESK_SECRET_KEY": "test-secret-key-of-at-least-32-characters",
+            "SUPPORT_DESK_SECURE_COOKIES": "0",  # TestClient talks plain HTTP
             "SUPPORT_DESK_BRAND_DIR": str(tmp_path / "brand"),
         }
     )
@@ -61,6 +62,7 @@ def test_bad_signature_is_rejected(app):
 
 
 def test_good_signature_ingests_and_writes_back(app):
+    map_ticketing_accounts(app.state.desk.team)  # without account ids there is nothing to write yet
     c = TestClient(app)
     r = post(c)
     assert r.status_code == 202 and r.json()["status"] == "accepted"

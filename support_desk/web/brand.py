@@ -2,7 +2,9 @@
 
 The default kit lives in brand/default/. An uploaded kit is stored in
 SUPPORT_DESK_BRAND_DIR and overrides it. Logos are checked by content (PNG,
-JPEG, WebP or SVG, at most 512 KB) and SVG files are sanitised.
+JPEG, WebP or SVG, at most 512 KB) and SVG files are sanitised: no scripts,
+event attributes, <style> elements, style attributes (plain presentation
+properties are kept as attributes) or references outside the file.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ ET.register_namespace("", SVG_NS)
 ET.register_namespace("xlink", XLINK_NS)
 
 FORBIDDEN_TAGS = {
-    "script", "foreignobject", "iframe", "embed", "object", "audio", "video",
+    "script", "style", "foreignobject", "iframe", "embed", "object", "audio", "video",
     "handler", "listener", "animate", "set", "animatemotion", "animatetransform",
 }
 NEUTRAL = {"product_name": "Support Desk", "company_name": "", "colors": {}, "logo": None}
@@ -63,27 +65,75 @@ def _local(name: str) -> str:
 
 
 _URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
+_CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})[ \t\n\r\f]?|(\r\n|[\n\r\f])|(.))", re.S)
+_CSS_COMMENT = re.compile(r"/\*.*?(?:\*/|$)", re.S)
+# Things that load or run something, checked after CSS escapes are decoded.
+_ACTIVE_CSS = re.compile(r"@import|image-set\s*\(|expression\s*\(|javascript:|vbscript:|data:", re.I)
+
+# Style declarations kept as presentation attributes when their value is plain.
+PRESENTATION = {
+    "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap",
+    "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "opacity", "color",
+    "display", "visibility", "clip-rule", "stop-color", "stop-opacity", "font-family", "font-size",
+    "font-weight", "font-style", "text-anchor", "dominant-baseline", "letter-spacing",
+}
+_PLAIN_VALUE = re.compile(r"^[#\w\s.,%'\"+-]*$|^(?:rgba?|hsla?)\([\d\s.,%+-]*\)$|^url\(\s*#[\w.-]+\s*\)$")
 
 
-def _clean_css(css: str) -> str:
-    css = re.sub(r"@import[^;]*;?", "", css, flags=re.I)
-    css = _URL.sub(lambda m: m.group(0) if m.group(2).strip().startswith("#") else "none", css)
-    css = re.sub(r"expression\s*\(", "", css, flags=re.I)
-    return css.replace("javascript:", "")
+def css_unescape(value: str) -> str:
+    """Decode CSS escapes (such as \\75 for u) and drop comments, as a CSS parser would."""
+
+    def one(m: re.Match) -> str:
+        if m.group(1):
+            code = int(m.group(1), 16)
+            return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
+        if m.group(2):
+            return ""  # an escaped newline continues the line
+        return m.group(3)
+
+    return _CSS_COMMENT.sub("", _CSS_ESCAPE.sub(one, value))
 
 
 def _bad_value(value: str) -> bool:
-    v = re.sub(r"[\s\x00-\x1f]", "", value).lower()
-    if v.startswith(("javascript:", "data:", "vbscript:")) or "javascript:" in v:
+    """True when an attribute value could load or run something.
+
+    Any url() must be a same-document #fragment reference, checked after CSS
+    escapes are decoded.
+    """
+    decoded = css_unescape(value)
+    v = re.sub(r"[\s\x00-\x1f]", "", decoded).lower()
+    if v.startswith(("javascript:", "data:", "vbscript:")) or _ACTIVE_CSS.search(v):
         return True
-    for m in _URL.finditer(value):
-        if not m.group(2).strip().startswith("#"):
-            return True
+    if "url(" in v:
+        found = list(_URL.finditer(decoded))
+        if v.count("url(") != len(found):
+            return True  # an url( that does not parse plainly
+        for m in found:
+            if not m.group(2).strip().startswith("#"):
+                return True
     return False
 
 
+def _style_to_attributes(style: str) -> dict[str, str]:
+    """Plain presentation properties from a style attribute; everything else is dropped."""
+    out = {}
+    for decl in css_unescape(style).split(";"):
+        name, sep, value = decl.partition(":")
+        name, value = name.strip().lower(), value.strip()
+        if not sep or name not in PRESENTATION or not value or "!" in value:
+            continue
+        if _PLAIN_VALUE.match(value) and not _bad_value(value):
+            out[name] = value
+    return out
+
+
 def sanitize_svg(data: bytes) -> bytes:
-    """Remove scripts, foreignObject, event attributes, javascript:/data: links and external references."""
+    """Remove scripts, foreignObject, event attributes, styles and every external reference.
+
+    <style> elements are dropped. A style attribute is dropped too; its plain
+    presentation properties (fill, stroke, opacity and the like) are kept as
+    attributes, so logos exported with inline styles still render.
+    """
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -103,6 +153,7 @@ def sanitize_svg(data: bytes) -> bytes:
                 el.remove(child)
                 continue
             clean(child)
+        style = None
         for attr in list(el.attrib):
             name = _local(attr)
             value = el.attrib[attr]
@@ -112,11 +163,12 @@ def sanitize_svg(data: bytes) -> bytes:
                 if not value.strip().startswith("#"):
                     del el.attrib[attr]
             elif name == "style":
-                el.attrib[attr] = _clean_css(value)
+                style = value
+                del el.attrib[attr]
             elif _bad_value(value):
                 del el.attrib[attr]
-        if _local(el.tag) == "style" and el.text:
-            el.text = _clean_css(el.text)
+        if style:
+            el.attrib.update(_style_to_attributes(style))  # a style declaration wins over the attribute
 
     clean(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=False)
@@ -274,7 +326,7 @@ def router(require_session, require_admin, same_origin) -> APIRouter:
             media_type=content_type(path),
             headers={
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
                 "Cache-Control": "no-cache",
             },
         )

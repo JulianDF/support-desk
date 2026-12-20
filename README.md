@@ -10,53 +10,81 @@ Support requests arrive on half a dozen channels and sit in a shared queue until
 
 A support desk that assigns an owner the moment a ticket arrives, suggests the inquiry, urgency and a cited reply, and has a rep approve every reply. Rules pick the owner, AI cites its sources, a rep approves.
 
-- Every new ticket gets an owner at once. Assignment rules use trusted account information, language, shift availability, and inquiry type or specialist skill. Eligibility is checked before workload.
-- "Why assigned to me?" lists the routing reasons. Changing the category shows a destination preview and allows a reassignment with a handoff note. The original owner stays accountable until the recipient accepts.
-- A model suggests the inquiry type, skill, urgency and language, with a confidence. Correcting a suggestion is a human action. Suggestions below a configurable confidence are flagged for review.
-- A model drafts a reply in blocks. Each block cites a numbered passage of a knowledge base article, and the citation links to the exact quote. If a rep edits a cited claim, the block must be rechecked before the reply can be approved. If no passage supports an answer, there is no draft: the rep writes the reply manually or hands off to a specialist.
-- Queue views: my tickets, all tickets, needs attention, team overview.
-- Nothing is sent to customers automatically. Approving a reply writes the cited draft as an internal note on the ticket in the ticketing system, and the rep sends it from there. Identity, payment and customer-system actions are never automated.
+- **An owner at once.** A new ticket is saved with an owner chosen by the routing rules before any model or CRM call. The CRM account and the model's suggestions are then applied as an update, and the rules re-route the ticket if nobody has worked on it yet. The rules use trusted account information (the CRM tier), language, shift (with working days and holidays), and inquiry type or specialist skill. Eligibility is checked before workload; workload is the person's Open tickets plus handoffs waiting for their acceptance. Once rep accounts exist, only staff with an active account are chosen.
+- **"Why assigned to me?"** lists the routing reasons.
+- **Handoffs.** Changing the category shows a destination preview and allows a reassignment with a handoff note. The original owner stays accountable until the recipient accepts. Changing the plan tier needs a reason, because it changes the response target.
+- **Supervisors.** The people listed as `fallback_supervisors` in the team file can reassign a ticket at once, with a mandatory reason (for example when the owner is off sick or has left). This is an explicit exception to handoff-on-acceptance; ordinary handoffs are unchanged.
+- **Suggestions, reviewed by people.** A model suggests the inquiry type, skill, priority and language, with a confidence. Some suggestions always need a rep's review, whatever the confidence: the most urgent priority, a restricted inquiry type, a restricted type's keywords in the ticket text when the model chose another type, and a language nobody on the team covers. A flagged priority is not written to the ticketing system until a rep confirms or changes it. Corrections are human actions.
+- **Cited drafts.** The model drafts a reply in paragraphs from public knowledge base articles only. Each paragraph cites one section of one article, and a copy of that section is saved with the draft. Every paragraph goes through a rule-based support check and, when a model is configured, an AI support check; a flagged paragraph needs the rep's confirmation. Editing a cited paragraph requires a new confirmation. A rep can delete a paragraph. If no section supports an answer, there is no draft: the rep writes the reply or hands off to a specialist.
+- **Citations are checked, not proven.** These checks catch common errors. They do not guarantee a claim is true or fully supported: the rep who approves is responsible for that.
+- **A rep approves every reply.** Approving writes the reply as an internal note on the ticket in the ticketing system, and the rep sends it from there. Nothing is sent to customers automatically. Identity, payment and customer-system actions are never automated.
+- **Queues:** my tickets, all tickets, needs attention (for example an owner who left the team file, is marked unavailable or has no account, a supervisor fallback, an owner without the qualification, a missing on-call owner, or a plan tier lowered below the CRM's), and team overview.
+- **Activity history** records assignments, handoffs, reassignments, tier and priority changes, edits to paragraphs and the sign-off, manual replies, confirmations and rechecks. The approved record keeps the AI's original wording of each paragraph and who confirmed it.
 
 ## How it connects
 
 | System | Connection | What travels |
 | --- | --- | --- |
-| Ticketing system (Jira Service Management) | Webhook in, API out | In: new ticket. Out: owner, inquiry type and urgency on the ticket; an internal note with the cited draft |
-| CRM (HubSpot) | API | Account details (company and support tier) |
+| Ticketing system (Jira Service Management) | Webhook in, REST API out | In: new ticket. Out: owner, inquiry type and priority on the ticket; an internal note with the approved reply and its sources |
+| CRM (HubSpot) | REST API, read only | Account details (company and support tier) |
 | Knowledge base | Folder of Markdown articles, or MCP | Article search |
+| Model provider (Anthropic or OpenAI) | Provider SDK | Classification, cited drafting, support checks |
 
-Connectors sit behind small interfaces in `support_desk/connectors/`, so another ticketing system or CRM can be added as one module. Details and the points that could not be confirmed against vendor documentation are in `docs/connectors.md`.
+Connectors sit behind small interfaces in `support_desk/connectors/`, so another ticketing system or CRM can be added as one module. Endpoints, the documentation each was written from, and the points that are not confirmed are in [docs/connectors.md](docs/connectors.md).
 
 ## How to run it
 
 You need Docker with Compose.
 
+### Demo
+
 ```
 docker compose up
 ```
 
-Open http://localhost:8000 and log in as `admin` / `admin`. With no `.env` file the app starts in demo mode (see "Demo mode"). Data is kept in a Postgres container and survives restarts. Stop with `docker compose down`; add `-v` to delete the stored data as well.
+Open http://localhost:8000 and log in as `admin` / `admin`. With no `.env` file the app starts in demo mode:
 
-To use your own systems, copy `.env.example` to `.env`, fill in what you use, and run `docker compose up --build`. If port 8000 is taken, set `APP_PORT` in `.env`.
+- Simulated ticketing system, CRM, knowledge base and model, all backed by files in `demo/data/`. The demo data and the default brand kit use a fictional company; nothing outside `demo/` and `brand/` refers to it.
+- No network calls and no model calls. The simulated model returns authored suggestions and drafts for the sample tickets and a keyword-based result for tickets you simulate.
+- The clock is frozen at the sample snapshot, so shifts and deadlines look the same on every run.
+- A "Demo mode" badge, "Reset demo" and "Simulate a new ticket" are shown. The `admin` login can switch who it works as, to show both sides of a handoff.
+- Approving a reply sends nothing and writes to no external system.
+
+Data is kept in a Postgres container and survives restarts. Stop with `docker compose down`; add `-v` to delete the stored data as well. The port is published on this computer only (`127.0.0.1`); `APP_PORT` changes the port and `APP_BIND` the address.
+
+### Live
+
+1. Copy `.env.example` to `.env`. Set `SUPPORT_DESK_MODE=live`, an admin password, a secret key of at least 32 characters (for example the output of `python -c "import secrets; print(secrets.token_urlsafe(48))"`), the team file, and the systems you use (see "Configuration").
+2. Set `POSTGRES_PASSWORD` before the first start. An existing database volume keeps the password it was created with.
+3. If you ran the demo in this folder, delete its database first: `docker compose down -v` (this also deletes uploaded brand kits). The database remembers the mode that first used it, and live mode refuses a database the demo has used, so demo tickets and accounts made with the public demo login can never reach live mode. Demo mode likewise refuses a live database, because "Reset demo" deletes every ticket.
+4. `docker compose up --build`.
+
+Session cookies are HTTPS-only (Secure) in live mode. To test live mode over plain HTTP, set `SUPPORT_DESK_SECURE_COOKIES=0`. Real webhooks need a public HTTPS address (see "Security notes").
+
+To try the demo while keeping a live installation, use a second copy of the repository in another folder, without a `.env` file. Compose names the volumes after the folder, so the copy gets its own database; start it with `APP_PORT=8001 docker compose up`.
 
 ## Configuration
 
-All settings are environment variables. Compose reads them from `.env`. `.env.example` lists every variable with an empty value.
+All settings are environment variables. Compose reads them from `.env`; [.env.example](.env.example) lists them with empty values.
+
+The mode must be clear. `SUPPORT_DESK_MODE` is `demo` or `live`; any other value is refused. When it is empty, the app starts as the demo only if no live setting is filled in (admin login, secret key, team file, ticketing or CRM settings, a model provider, a knowledge base setting, or a `DATABASE_URL` other than the Compose default). Otherwise it refuses to start. Setting `POSTGRES_PASSWORD` changes the Compose `DATABASE_URL`, so it also needs an explicit mode. Demo mode refuses to start when an admin user or password is set.
 
 | Variable | Meaning |
 | --- | --- |
-| `APP_PORT` | Compose only. Host port for the app, default 8000. |
-| `POSTGRES_PASSWORD` | Compose only. Password of the Postgres container. The default is for local use only; change it on a server. |
-| `SUPPORT_DESK_MODE` | `demo` forces demo mode. Any other value runs live. Empty: demo unless `JIRA_BASE_URL` or `JIRA_API_TOKEN` is set. |
+| `APP_BIND` | Compose only. Host address the app port is published on. Default `127.0.0.1` (this computer only). `0.0.0.0` accepts connections from other machines; put HTTPS in front first. |
+| `APP_PORT` | Compose only. Host port, default 8000. |
+| `POSTGRES_PASSWORD` | Compose only. Password of the Postgres container. The default is for the local demo only. |
+| `SUPPORT_DESK_MODE` | `demo` or `live` (see above). |
 | `SUPPORT_DESK_ADMIN_USER` | Live mode login name. Default `admin`. |
-| `SUPPORT_DESK_ADMIN_PASSWORD` | Live mode login password. Required, and must not be `admin`. |
-| `SUPPORT_DESK_SECRET_KEY` | Live mode. Required. A long random string that signs session cookies. |
-| `SUPPORT_DESK_SECURE_COOKIES` | Set to `1` when the app is served over HTTPS. |
+| `SUPPORT_DESK_ADMIN_PASSWORD` | Live mode. Required, and must not be `admin`. Changing it ends existing admin sessions. |
+| `SUPPORT_DESK_SECRET_KEY` | Live mode. Required, at least 32 characters. Signs session cookies. |
+| `SUPPORT_DESK_SECURE_COOKIES` | Empty: Secure cookies in live mode, not in demo mode. `0` turns them off in live mode, for testing over plain HTTP only. `1` turns them on. |
+| `SUPPORT_DESK_TRUSTED_PROXIES` | Reverse proxy addresses or networks whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed, comma-separated (for example `172.16.0.0/12`). Empty: `127.0.0.1` and `::1`. Must be set behind a reverse proxy that reaches the app from another address, or every user shares the proxy's address for the login limits. `*` is refused. |
 | `SUPPORT_DESK_TEAM_FILE` | Live mode. Required. Path to the team and routing file (in Compose, a file under `config/` appears as `/app/config/...`). |
 | `SUPPORT_DESK_TICKETING` | `jira`. Also implied when `JIRA_BASE_URL` is set. |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Site URL, account email and Atlassian API token. |
 | `JIRA_WEBHOOK_SECRET` | Secret for webhook verification. Empty means every webhook is rejected. |
-| `JIRA_INQUIRY_FIELD` | Optional custom field id for the inquiry type, for example `customfield_10050`. A single-line text, paragraph text or single-select field. Empty: a label is used. |
+| `JIRA_INQUIRY_FIELD` | Optional custom field id for the inquiry type, for example `customfield_10050`: a single-line text, paragraph text or single-select field. Empty: a label is used. |
 | `JIRA_PRIORITY_MAP` | Optional map from desk priorities to Jira priority names, for example `P1=Highest,P2=High`. |
 | `SUPPORT_DESK_CRM` | `hubspot`. Optional: setting `HUBSPOT_ACCESS_TOKEN` is enough. |
 | `HUBSPOT_ACCESS_TOKEN`, `HUBSPOT_BASE_URL`, `HUBSPOT_TIER_PROPERTY` | Access token (a service key, or a private app token on accounts that still have private apps), API base URL (default `https://api.hubapi.com`), and the company property that holds the support tier. |
@@ -64,20 +92,25 @@ All settings are environment variables. Compose reads them from `.env`. `.env.ex
 | `KB_FOLDER` | Folder of Markdown articles. |
 | `KB_MCP_URL`, `KB_MCP_COMMAND` | A streamable HTTP MCP server URL, or a command that starts an MCP server over stdio. |
 | `SUPPORT_DESK_LLM_PROVIDER` | `anthropic` or `openai`. Empty: no model. |
-| `SUPPORT_DESK_LLM_MODEL` | Model name. Empty: the provider default. |
+| `SUPPORT_DESK_LLM_MODEL` | Model name. Empty: the provider default in `support_desk/ai/providers.py`. |
+| `SUPPORT_DESK_LLM_TIMEOUT` | Seconds per model request, 1 to 300. Default 20. At most one retry. |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | The key for the chosen provider. |
 | `DATABASE_URL` | Set by Compose to the Postgres container. Empty outside Compose: a SQLite file in the data directory. |
 | `SUPPORT_DESK_DATA_DIR` | Data directory. Compose sets `/data`, a named volume that holds brand uploads. |
 | `SUPPORT_DESK_HOST`, `SUPPORT_DESK_PORT` | Listen address and port inside the container. Compose sets `0.0.0.0` and 8000. |
 | `SUPPORT_DESK_BRAND_DIR`, `SUPPORT_DESK_DEFAULT_BRAND_DIR` | Where uploaded and default brand kits live. Defaults are `<data dir>/brand` and `brand/default`. |
 
-Live mode without a model provider still works: tickets are routed with defaults (first inquiry type, priority P3), flagged for review, and no draft is produced.
+Live mode without a model provider still works: tickets are routed with defaults (the first inquiry type, priority P3), flagged for review, and no draft is produced. Only the assignee is written to the ticketing system until a rep confirms the inquiry type and priority. The same applies when a model call fails.
 
-## Team and routing file
+### Team and routing file
 
-Who can own tickets, and the rules around them, are in one YAML file. `config/team.example.yaml` is a neutral, commented example: timezone, inquiry types and their skills, restricted inquiry types and the qualification they need, escalation rules, fallback supervisors, tiers, priorities, SLA targets in minutes, the review confidence threshold, and the staff list (languages, inquiries, skills, qualifications, specialist and on-call flags, shift, and the person's account id in the ticketing system).
+Who can own tickets, and the rules around them, are in one YAML file. [config/team.example.yaml](config/team.example.yaml) is a neutral, commented example: timezone, inquiry types and their skills, restricted inquiry types and the qualification they need, optional `restricted_keywords`, escalation rules, the supervisors (`fallback_supervisors`), tiers, priorities, SLA targets in minutes, the review confidence threshold, optional `commitment_words` for the support check, and the staff list (languages, inquiries, skills, qualifications, specialist and on-call flags, shift, optional working `days`, and the person's account id in the ticketing system).
 
-SLA clocks count every minute since arrival unless the file has `business_hours`. That is a weekly calendar in the team timezone; a day that is missing or empty is closed, and a day may list several ranges:
+Copy it to `config/team.yaml` (git-ignored), edit it, and set `SUPPORT_DESK_TEAM_FILE=/app/config/team.yaml`. Compose mounts `./config` read-only. The file is read at start-up, so changes need a restart. It is validated then: an unknown inquiry type, an invalid shift (`HH:MM-HH:MM`, 24-hour, the end may be `24:00`) or a malformed calendar stops the app with a message.
+
+Restricted inquiry types (for example billing) are only routed to people holding the qualification, whatever their workload. When nobody is eligible, a supervisor owns the ticket and coordinates coverage: someone on shift first, then someone with an active account, then someone who holds the qualification or inquiry type, then someone who speaks the language, in the order listed (when none is on shift, the last one listed). A supervisor without the qualification cannot approve a reply on a restricted type.
+
+SLA clocks count every minute from arrival to the first approved reply, unless the file has `business_hours`. That is a weekly calendar in the team timezone; a day that is missing or empty is closed, and a day may list several ranges:
 
 ```yaml
 business_hours:
@@ -87,19 +120,17 @@ business_hours:
 holidays: ["2026-12-25"]    # optional closed dates
 ```
 
-With a calendar, only minutes inside it count towards the target, daylight-saving changes are handled by working in local time, and the ticket view also carries `due_at`, the moment the target runs out. A range cannot cross midnight: end the day at 24:00 and start the next at 00:00. A malformed calendar stops the app at start-up with a message.
+With a calendar, only minutes inside it count towards the target, daylight-saving changes are handled by working in local time, and the ticket view also carries `due_at`, the moment the target runs out. A range cannot cross midnight: end the day at 24:00 and start the next at 00:00. With a calendar, shifts follow it too: nobody is on shift on a holiday, and a person without their own `days` works the days that have business hours.
 
 `priority_guidance` is an optional one-line description per priority, for example `P1: Service is down or data is at risk, with no workaround`. It is sent to the model when it suggests a priority. Describe the customer's situation; the account tier is not given to the model.
 
-Copy it to `config/team.yaml`, edit it, and set `SUPPORT_DESK_TEAM_FILE=/app/config/team.yaml`. Compose mounts `./config` into the container read-only. Restricted inquiry types (for example billing) are only ever routed to people holding the qualification, whatever their workload.
+### Knowledge base
 
-## Knowledge base
-
-Articles are Markdown files. The title comes from front matter `title:` or the first `# ` heading; each `## ` section is a citable passage. Optional front matter keys: `id`, `section`, `updated`, `url`. Ranking is keyword based (BM25), one best passage per article.
+Articles are Markdown files. The title comes from front matter `title:` or the first `# ` heading; each `## ` section is a citable passage. Optional front matter keys: `id`, `section`, `updated`, `url`, and `audience`. `audience: public` (the default) may be used to draft and cite replies. `audience: internal` stays searchable but is never sent to the drafting model or cited; an unknown value is treated as internal. When two files declare the same id, the first file in path order is kept and a warning names both. Ranking is keyword based (BM25), one best passage per article.
 
 Folder: put articles in `./articles` (Compose mounts it at `/articles`) and set `KB_FOLDER=/articles`.
 
-MCP: the same search is available as an MCP server with the tools `search_articles` and `get_article`. Start it with the Compose profile:
+MCP: the same search is available as an MCP server with the tools `search_articles` and `get_article`; both return each article's `audience`. Start it with the Compose profile:
 
 ```
 docker compose --profile kb-mcp up
@@ -114,72 +145,129 @@ KB_MCP_URL=http://kb-mcp:8765/mcp
 
 The server has no authentication of its own. Do not publish its port; Compose does not. Any MCP server offering the same two tools with the same result shape can be used instead. Servers with other tool names would need an adapter.
 
-## Connecting Jira Service Management
+### Jira Service Management
 
 1. Create an Atlassian API token for an account that may edit and assign issues in your service project. Set `SUPPORT_DESK_TICKETING=jira`, `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN`.
-2. In the team file, set `external_ids: {jira: "<account id>"}` for each person, so owners can be assigned in Jira. People without one are not assigned in Jira.
+2. In the team file, set `external_ids: {jira: "<account id>"}` for each person, so owners can be assigned in Jira. Without one, the assignee in Jira is not updated and the ticket shows a warning.
 3. Check that the priority names in your Jira site match, or set `JIRA_PRIORITY_MAP`. The inquiry type is written as a label such as `inquiry-technical-support`, or into the custom field named in `JIRA_INQUIRY_FIELD`. The field type is read from Jira once: a single-line or paragraph text field gets the inquiry name, and a single-select field gets that option, which must already exist in the field (otherwise the update stops with a message listing the options, before anything is written).
 4. Create a secret (a random string) and set `JIRA_WEBHOOK_SECRET`.
 5. Make the app reachable over public HTTPS (see "Security notes"), then in Jira either:
    - Option A: Jira settings, System, WebHooks. URL `https://<your address>/webhooks/jira`, the same secret, event "Issue created", optionally a JQL filter such as `project = SD`. Jira signs the body with `X-Hub-Signature`.
    - Option B: Project settings, Automation. Trigger "Work item created" (older Jira: "Issue created"), action "Send web request", method POST, URL `https://<your address>/webhooks/jira`, header `X-Webhook-Secret` with the secret, and the issue data as the body.
 
-When a rep approves a reply, the app writes it to the ticket as an internal note (a request comment with `public: false`). If that call fails, the approval is kept, the failure is shown and the note can be retried.
+Only fields that changed since the last successful write are sent, so a field a person changed in Jira is left alone unless the app changes it too. Write-backs for one ticket run one at a time. A failed write-back is shown on the ticket and retried in the background (5 attempts with growing pauses) and again at the next start.
 
-## CRM
+When a rep approves a reply, the app writes it to the ticket as an internal note (a request comment with `public: false`). The note ends with an approval reference line. If the call fails, the approval is kept, the rep sees the error category (details go to the server log), and the note can be retried. Before writing again, the app lists the request's internal comments and looks for that reference, so a note created by an attempt whose answer was lost is not posted twice. A write in progress blocks a second one.
 
-Set `SUPPORT_DESK_CRM=hubspot` and `HUBSPOT_ACCESS_TOKEN` (a service key, or a private app token on older accounts, with read access to contacts and companies). The app finds the contact by the ticket's email, reads its first associated company, and takes the support tier from the company property named in `HUBSPOT_TIER_PROPERTY`. Without a match the ticket gets the team file's `default_tier` and the account is shown as unknown. The CRM is only read.
+### CRM
 
-## Model provider
+Set `SUPPORT_DESK_CRM=hubspot` and `HUBSPOT_ACCESS_TOKEN` (a service key, or a private app token on older accounts, with read access to contacts and companies). The app finds the contact by the ticket's email, reads its first associated company, and takes the support tier from the company property named in `HUBSPOT_TIER_PROPERTY`. The tier is matched to the team file's tiers ignoring case; an unknown tier gets `default_tier` and is flagged for review. Without a match the ticket gets `default_tier` and the account is shown as not found. When the CRM cannot be reached, the lookup is retried twice during intake; if it still fails, the ticket shows "CRM unavailable", gets `default_tier` and is flagged for review. The CRM is only read.
 
-Set `SUPPORT_DESK_LLM_PROVIDER` to `anthropic` or `openai`, add that provider's key, and optionally `SUPPORT_DESK_LLM_MODEL`. The image includes both SDKs. Nothing is hard-coded to one provider. Ticket text and knowledge base passages are sent to the provider you choose. Model output is checked: a citation that does not point to a passage the search returned is dropped, and a model verdict on a recheck is advisory; a person confirms.
+### Model provider
 
-## Branding
+Set `SUPPORT_DESK_LLM_PROVIDER` to `anthropic` or `openai`, add that provider's key, and optionally `SUPPORT_DESK_LLM_MODEL` and `SUPPORT_DESK_LLM_TIMEOUT`. The image includes both SDKs. Outputs use the provider's JSON schema mode, with the inquiry types, skills, priorities and languages of the team file as the allowed values; anything outside them is rejected or flagged for review.
 
-The default brand kit is in `brand/default/` (a fictional company, see "Demo mode"). To use your own, log in and open Settings: set the product and company names, the colours (hex values) and upload a logo. Logos must be PNG, JPEG, WebP or SVG, at most 512 KB; the type is checked by content, and SVG files are sanitised (scripts, event attributes, external references and `foreignObject` are removed). The uploaded kit is stored in the data volume and replaces the default; Settings can switch back to the default kit.
+**Data sent to the model provider.** Classification sends the ticket subject and text with the team's inquiry types, priorities, priority guidance and languages. Drafting sends the customer's first name, the ticket language and messages, and the public knowledge base passages found by the search. The support checks send drafted paragraphs with their cited sections. Long messages are shortened (their start and end are kept). Nothing is redacted: personal data or secrets that a customer pastes into a ticket are sent to the provider you configure. OpenAI requests are made with `store: false`.
 
-## Demo mode
+### Branding
 
-Demo mode starts when no ticketing credentials are set (or `SUPPORT_DESK_MODE=demo`).
+The default brand kit is in `brand/default/` (the demo's fictional company). To use your own, log in as the admin and open Settings: set the product and company names, the colours (hex values) and upload a logo. Logos must be PNG, JPEG, WebP or SVG, at most 512 KB; the type is checked by content. SVG files are sanitised: scripts, event attributes, `<style>` elements, `foreignObject` and references outside the file are removed, and style attributes are removed (plain presentation properties such as `fill` are kept as attributes). The uploaded kit is stored in the data volume and replaces the default; Settings can switch back to the default kit.
 
-- Simulated ticketing system, CRM, knowledge base and model, all backed by files in `demo/data/`. The demo data and the default brand kit use a fictional company. Nothing outside `demo/` and `brand/` refers to it.
-- No network calls and no model calls. The simulated model returns authored suggestions and drafts for the sample tickets and a keyword-based result for tickets you simulate.
-- The clock is frozen at the sample snapshot, so shifts and deadlines look the same on every run.
-- A "Demo mode" badge, a "Reset demo" action and a "Simulate a new ticket" action are shown.
-- Log in as `admin` / `admin`; the login screen shows it. This is accepted only in demo mode.
-- Approving a reply in demo mode sends nothing and writes to no external system.
+## Architecture
+
+```mermaid
+flowchart TD
+    T["Ticketing system<br/>(Jira Service Management)"] -->|"webhook: 1 MB cap, signature check"| IN[("Inbox table<br/>stored before the 202 answer")]
+    IN --> W["Intake worker<br/>retries, resumes after a restart"]
+    W --> R1["Routing rules assign an owner on defaults<br/>ticket saved"]
+    R1 --> S["CRM account and model suggestions<br/>inquiry, priority, language"]
+    S --> G["Guard rails flag what a rep must review<br/>rules re-route if nobody has acted"]
+    G --> D["Cited draft from public knowledge base sections"]
+    D --> C["Checks: verbatim quotes, rule-based support check,<br/>AI support check, source re-check at approval"]
+    C --> A["Rep edits, confirms flagged paragraphs, approves"]
+    A -->|"internal note"| T
+    G -->|"owner; inquiry and priority once confirmed"| T
+```
+
+The code is split into pure rules (`support_desk/rules/`: routing, handoff and approval, SLA, the support check), a service layer that composes them with the connectors (`support_desk/service.py`, `support_desk/intake.py`), connectors behind protocols (`support_desk/connectors/`), the model steps (`support_desk/ai/`), and the web layer (`support_desk/web/`).
+
+### Trust boundaries
+
+- **Untrusted:** the webhook body (the signature proves the sender, not the content), ticket text and the reporter's email address, knowledge base text, and model output.
+- Ticket text and knowledge base passages are placed in the prompt as delimited data, with angle brackets escaped and an instruction not to follow anything inside them. That reduces prompt injection but does not prevent it, so the guard rails above do not depend on the model behaving.
+- Model output is validated: values outside the team file are rejected or replaced by defaults and flagged, citations must point to a section the search returned, and a quote is kept only if it appears word for word in the cited section.
+- **Trusted:** the team file, the environment, and the CRM's account data.
+- The browser is authenticated by a signed session cookie; state-changing requests are checked for a same-site origin.
+
+### Design decisions
+
+1. **Rules decide the owner; the model suggests.** Routing must be explainable ("Why assigned to me?") and must respect qualifications, languages and shifts before workload. The model's output can be steered by ticket text, so it only supplies the fields the rules route on, and risky suggestions wait for a rep.
+2. **A rep approves every reply, and the app never replies to customers.** Approval writes an internal note; the rep sends from the ticketing system. The connector has no call that posts a public comment.
+3. **Citations are checked, not proven.** Each paragraph cites one section and keeps a copy of it, so the text a rep confirmed cannot drift. Rule-based and AI checks flag likely problems for a person; they are not a proof of support.
+4. **Durable intake.** The verified event is stored before the webhook answers, and the ticket is saved with an owner before any model or CRM call. A model outage, a crash or a bad configuration cannot leave a ticket lost or unowned.
+5. **Human changes win.** Intake results are applied without overwriting what a person changed in the meantime, write-backs send only changed fields, and regenerating a draft is an explicit action.
+6. **Optimistic concurrency.** Each ticket has a version. A load-change-save that lost a race runs again on the fresh ticket (3 attempts, then HTTP 409), and the state poll never writes ticket documents.
+7. **Demo and live are kept apart.** The mode is explicit, the database remembers which mode used it, and the `demo` package is imported only in demo mode.
+8. **Supervisor reassignment is a named exception.** Handoffs wait for the recipient, but a ticket whose owner is away must not be stuck, so supervisors can move it at once with a recorded reason.
 
 ## Security notes
 
-- Login uses a signed session cookie, renewed at every login. The admin account comes from the environment (`SUPPORT_DESK_ADMIN_USER`, `SUPPORT_DESK_ADMIN_PASSWORD`) and is not stored in the database.
-- Each rep has their own account, created by the admin in Settings and linked to one staff member in the team file. A rep always works as that staff member, and every ticket action is recorded under them. The admin can reset a password, deactivate, reactivate or delete an account; a deactivated or deleted account, or one whose staff member left the team file, loses access at its next request.
+- Login uses a signed, HttpOnly, SameSite=Lax session cookie, renewed at every login. Sessions end after 12 hours whatever the cookie says. Logging out ends every session of that user, on every browser. Changing the admin password in the environment ends admin sessions; a rep's password change or reset ends that rep's sessions.
+- The admin account comes from the environment and is not stored in the database. Each rep has their own account, created by the admin in Settings and linked to one staff member in the team file. A rep always works as that staff member, and every ticket action is recorded under them. A deactivated or deleted account, or one whose staff member left the team file, loses access at its next request.
 - Passwords are hashed with scrypt and a per-user salt. Accounts need at least 10 characters, and a rep must choose their own password at first login and after a reset.
-- Outside demo mode the admin has no staff identity and cannot change tickets; ticket work needs a rep account. Brand changes and account management are for the admin only. In demo mode the `admin` login can switch who it works as ("Working as"), to show both sides of a handoff.
-- Failed logins are limited per user name and address, and per address.
-- Outside demo mode the app refuses to start if the admin password is unset or `admin`, the secret key is unset, or the team file is missing.
-- Webhooks verify a signature or shared secret in constant time and are rejected when `JIRA_WEBHOOK_SECRET` is empty.
-- Real webhooks need a public HTTPS address. Locally, use a tunnel (any tool that gives your port 8000 an HTTPS URL). On a server, use a domain with a certificate in front of the app, for example through a reverse proxy, and set `SUPPORT_DESK_SECURE_COOKIES=1`. The app itself serves plain HTTP.
-- Keep `.env` out of version control. Change `POSTGRES_PASSWORD` on a server, and do not publish the Postgres port.
-- State-changing requests from the browser are checked for a same-site origin.
+- Outside demo mode the admin has no staff identity and cannot change tickets; ticket work needs a rep account. Brand changes and account management are for the admin only.
+- Failed logins: at most 5 per user name and address in 5 minutes, counted before the password is checked, so parallel guesses do not get extra tries. After 20 failures from one address, further attempts from it are slowed down (up to 5 seconds each) rather than refused, so junk logins from a shared address cannot lock other users out. The limits are kept in memory.
+- Live mode refuses to start if the admin password is unset or `admin`, the secret key is unset or shorter than 32 characters, or the team file is missing.
+- Webhooks: the body is limited to 1 MB before it is verified; the signature or shared secret is compared in constant time; an empty `JIRA_WEBHOOK_SECRET` rejects every webhook. `/healthz` returns a bare status; the admin sees intake counts at `/api/health` and failed events in a banner.
+- Responses carry a Content-Security-Policy (scripts from the app only, no framing), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`, plus HSTS when Secure cookies are on. API responses are not cached.
+- Reps see an error category for connector and model failures; the details go to the server log. Tokens are never logged.
+- Real webhooks need a public HTTPS address. Locally, use a tunnel (any tool that gives your port an HTTPS URL). On a server, put a reverse proxy with a certificate in front of the app, set `APP_BIND` and `SUPPORT_DESK_TRUSTED_PROXIES`. The app itself serves plain HTTP.
+- Keep `.env` out of version control. Set `POSTGRES_PASSWORD` on a server, and do not publish the Postgres port.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Verification status
+
+| What | How it was verified |
+| --- | --- |
+| Jira Service Management REST connector: assign, priority, inquiry label (including replacing an old label), internal comment | Run against a real Jira Service Management Cloud site on 2026-12-18 |
+| HubSpot connector: contact search, company association, company read | Run against a real HubSpot account (EU data centre, service key) on 2026-12-18 |
+| Full live-mode pipeline on localhost: a signed webhook body built from a real issue, HubSpot account, Anthropic model, folder knowledge base, Jira write-back, rep approval to an internal note | Run on 2026-12-18 |
+| Model steps (classify, draft, recheck) | Run against the Anthropic API on 2026-12-18 |
+| Everything else, including the hardening changes made after those runs | Automated tests only |
+| A webhook delivered by Jira itself | Not verified (needs a public HTTPS address) |
+| The Jira custom-field path for the inquiry type | Not verified against Jira |
+| The Jira comment-list call used before retrying a note | Written from documentation, not run against Jira |
+| The batched AI support check of a whole draft | Not run against a real model |
+| The OpenAI provider, and its default model name | Not verified |
+| The MCP client against a hosted third-party MCP server | Not verified (tested against this repository's server only) |
+
+The automated tests (pytest) cover the rules, the service, the API and web security, and the connectors against local mock transports, with MCP round trips in-process, over stdio and over HTTP. They run on SQLite; the store-level scenarios (optimistic versioning, the inbox, the mode marker, the workload query) also have a PostgreSQL version, run in CI. An adversarial test set feeds injection-style tickets to a stub model that obeys the injection: it tests the guard rails (forced review, held priority), not whether a real model resists prompt injection.
 
 ## Limits
 
-- One admin account, set in the environment. There is no self-service password reset, no single sign-on and no two-factor login.
+- **Single process.** The login limiter, the intake worker and the per-ticket write-back lock live in one process. Run one app process per database.
+- **No inbound sync from the ticketing system.** Replies sent and tickets closed in Jira do not flow back, and follow-up messages from the customer are not ingested. Workload therefore drifts until tickets are resolved in the app.
+- **"Trusted account" rests on the reporter email.** It can be spoofed on an email channel, and Jira Cloud often hides it under its privacy settings (the ticket then gets the default tier).
+- **The rule-based support check has known gaps.** It does not recognise numbers written as words, month names or relative dates, and a word list cannot judge meaning: a section that says "we never refund" contains "refund", so "we will refund you" citing it is not flagged by that rule. The commitment words cover English, German, Spanish and French. The AI support check and the rep are the safeguards there.
+- **Keyword search.** The folder knowledge base ranks by BM25, without embeddings.
+- **No migration tool.** Tables are created at start-up and missing columns are added then.
+- **Team file changes need a restart.**
+- One admin account, set in the environment. No self-service password reset, single sign-on or two-factor login.
 - SLA time is wall-clock unless `business_hours` is set. There is one calendar for the whole team, not one per tier or customer, and no pausing while a ticket waits on the customer.
-- Jira Service Management is the only ticketing connector. Zendesk and others are not built. HubSpot is the only CRM and is read only; seats and account manager are not read, and only the first associated company is used.
-- The inquiry type goes to Jira as a label unless a custom field is configured. Text and single-select fields work; multi-select, cascading and other field types are refused with a message.
-- The shape of the Jira "issue created" webhook payload (the reporter fields in particular), the Automation "Send web request" body and smart values, the path style of the HubSpot API calls, and behaviour against third-party MCP servers are not confirmed against vendor documentation. `docs/connectors.md` lists each point.
-- Jira 429 rate limit responses are not retried.
-- Tables are created at start-up; there is no migration tool yet.
-- Routing, drafting and approval rules are fixed in code and the team file; the model only suggests.
+- Jira Service Management is the only ticketing connector and HubSpot the only CRM (read only; seats and account manager are not read, and only the first associated company is used). Jira custom fields: text and single-select fields work; other types are refused with a message.
+- Some vendor details are not confirmed against documentation, including the shape of the Jira "issue created" payload (the reporter fields in particular) and the Automation "Send web request" body. [docs/connectors.md](docs/connectors.md) lists each point.
+- Jira 429 rate-limit responses are not handled specially (`Retry-After` is not read); failed write-backs are retried in the background.
 
 ## Development
 
 ```
 python3 -m venv .venv
-.venv/bin/pip install -e ".[dev,anthropic,openai]"
+.venv/bin/pip install -c requirements.lock -e ".[dev,anthropic,openai]"
 .venv/bin/python -m pytest -q
 ```
+
+To run the store-level tests against PostgreSQL as well, point `SUPPORT_DESK_TEST_DATABASE_URL` at a throwaway database (for example `postgresql+psycopg://postgres:postgres@localhost:5432/postgres`). Each test works in its own schema and drops it afterwards. Without the variable, `tests/test_postgres.py` is skipped.
 
 Run the app without Docker (SQLite file in `./data`, demo mode):
 
@@ -187,8 +275,10 @@ Run the app without Docker (SQLite file in `./data`, demo mode):
 .venv/bin/python -m support_desk
 ```
 
-Tests run in GitHub Actions on Python 3.11 and 3.12 (`.github/workflows/tests.yml`).
+Runtime dependencies have version bounds in `pyproject.toml`, and [requirements.lock](requirements.lock) pins the tested versions; its header explains how to regenerate it. The Docker image uses pinned Python and Postgres images and a regular (non-editable) install from the lock file.
+
+GitHub Actions (`.github/workflows/tests.yml`) runs the tests on Python 3.11 and 3.12, the PostgreSQL tests against a `postgres:16.6` service, `ruff check`, `pip-audit` on the lock file, and a Docker Compose smoke test in demo mode.
 
 ## Licence
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).

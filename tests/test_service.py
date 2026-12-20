@@ -18,6 +18,7 @@ from tests.fakes import (
     FakeTicketing,
     FixedClock,
     incoming,
+    map_ticketing_accounts,
 )
 
 
@@ -55,12 +56,27 @@ async def test_ingest_assigns_owner_with_reasons_and_writes_back(team):
 
 
 async def test_owner_always_assigned_even_without_any_match(team):
+    # The language declared by the ticketing system is trusted; nobody on the team covers it.
+    desk = make_desk(team, model=FakeModel(Classification(
+        inquiry="Technical", skill="Integrations", priority="P3", language="Klingon", confidence=95,
+    )))
+    t = await desk.ingest(incoming(language="Klingon"))
+    assert t.owner == team.fallback_supervisors[0]
+    assert "No alternate representative matches all requirements" in t.assigned_why
+
+
+async def test_unknown_model_language_falls_back_and_flags_review(team):
+    # A language suggested by the model is validated against the team's languages.
     desk = make_desk(team, model=FakeModel(Classification(
         inquiry="Technical", skill="Integrations", priority="P3", language="Klingon", confidence=95,
     )))
     t = await desk.ingest(incoming())
-    assert t.owner == team.fallback_supervisors[0]
-    assert "No alternate representative matches all requirements" in t.assigned_why
+    assert t.language == "English" and t.needs_review
+    assert any("language nobody on the team covers" in r for r in t.review_reasons)
+    t = await make_desk(team, model=FakeModel(Classification(
+        inquiry="Technical", skill="Integrations", priority="P3", language=" spanish ", confidence=95,
+    ))).ingest(incoming())
+    assert t.language == "Spanish" and not t.needs_review
 
 
 async def test_no_model_uses_defaults_and_flags_review(team):
@@ -132,7 +148,9 @@ async def test_writeback_failure_does_not_block_and_is_retried(team):
     desk = make_desk(team)
     desk.ticketing.fail_updates = True
     t = await desk.ingest(incoming())
-    assert t.owner and t.sync_error == "ticketing unavailable"
+    # Reps see a short category; the exception text goes to the log only.
+    assert t.owner and t.sync_error.startswith("Ticketing update failed (unexpected error)")
+    assert "ticketing unavailable" not in t.sync_error
     assert any(e.type == "sync" and "failed" in e.text for e in t.history)
 
     desk.ticketing.fail_updates = False
@@ -171,7 +189,7 @@ async def test_note_failure_is_kept_and_retryable(team):
     desk.ticketing.fail_notes = True
     t = await desk.approve(t.id, t.owner)
     assert t.status == "Waiting"
-    assert t.approved[0].note_ref is None and t.approved[0].note_error == "note rejected"
+    assert t.approved[0].note_ref is None and t.approved[0].note_error.startswith("Not saved (unexpected error)")
     assert desk.view(t)["note_pending"] is True
 
     desk.ticketing.fail_notes = False
@@ -221,6 +239,7 @@ async def test_actor_required(team):
 
 
 async def test_handoff_accept_writes_back_new_owner(team):
+    map_ticketing_accounts(team)
     desk = make_desk(team)
     t = await desk.ingest(incoming(), )
     fields = RoutingFields(inquiry="Technical", skill="Reporting", language="English", tier="Gold")
@@ -231,6 +250,7 @@ async def test_handoff_accept_writes_back_new_owner(team):
     t = await desk.accept_handoff(t.id, to)
     assert t.owner == to and t.skill == "Reporting"
     assert len(desk.ticketing.updates) == before + 1
+    assert desk.ticketing.updates[-1] == {"id": "EXT-1", "owner": f"acc-{to}", "inquiry": None, "priority": None}
 
 
 async def test_set_priority_writes_back_and_deadline_is_derived(team):

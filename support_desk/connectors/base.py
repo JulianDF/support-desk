@@ -51,12 +51,20 @@ class TicketingSystem(Protocol):
         external_id: str,
         *,
         owner_external_id: str | None,
-        inquiry: str,
-        priority: str,
-    ) -> None: ...
+        inquiry: str | None,
+        priority: str | None,
+    ) -> None:
+        """Write the owner, inquiry type and priority. None means: leave that field as it is."""
+        ...
 
     async def add_private_note(self, external_id: str, text: str) -> str:
-        """Return the id of the note."""
+        """Create an internal note (never public). Return its id, or "" when the system
+        confirmed the note without returning an id."""
+        ...
+
+    async def list_notes(self, external_id: str) -> list[tuple[str, str]]:
+        """Internal notes on the ticket as (id, text). Used before retrying a note write, to
+        find a note an earlier attempt created although its answer was lost."""
         ...
 
 

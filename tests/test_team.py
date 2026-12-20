@@ -87,7 +87,7 @@ def test_no_shift_is_always_on():
 
 
 def test_en_dash_and_overnight_shift():
-    assert parse_shift("10:00–19:00")[1].hour == 19
+    assert parse_shift("10:00–19:00") == (600, 1140)  # minutes since local midnight
     team = load_team(EXAMPLE)
     s = Staff(id="x", name="X", shift="22:00-06:00")
     assert is_available(team, s, at(23))
@@ -98,6 +98,26 @@ def test_en_dash_and_overnight_shift():
 def test_invalid_shift():
     with pytest.raises(TeamConfigError):
         parse_shift("lunchtime")
+
+
+@pytest.mark.parametrize(
+    "shift", ["9am-5pm", "9:00-17:00", "09:00-25:00", "24:00-08:00", "09:00-09:00", "09:00:00-17:00"]
+)
+def test_malformed_shift_is_rejected_when_the_team_file_loads(raw, shift):
+    # Before: these passed loading and then raised in routing on every ingest.
+    raw["staff"][0]["shift"] = shift
+    with pytest.raises(TeamConfigError) as exc:
+        parse_team(raw)
+    assert raw["staff"][0]["id"] in str(exc.value) and "shift" in str(exc.value)
+
+
+def test_shift_may_end_at_24_00():
+    raw_team = load_team(EXAMPLE)
+    s = Staff(id="x", name="X", shift="00:00-24:00")
+    assert parse_shift("18:00-24:00") == (1080, 1440)
+    assert all(is_available(raw_team, s, at(h)) for h in (0, 12, 23))
+    late = Staff(id="y", name="Y", shift="18:00-24:00")
+    assert is_available(raw_team, late, at(23)) and not is_available(raw_team, late, at(12))
 
 
 def test_priority_guidance_must_name_known_priorities(raw):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -64,6 +65,9 @@ class FakeTicketing:
         self.notes.append((external_id, text))
         return f"note-{len(self.notes)}"
 
+    async def list_notes(self, external_id: str) -> list[tuple[str, str]]:
+        return [(f"note-{i}", text) for i, (eid, text) in enumerate(self.notes, start=1) if eid == external_id]
+
 
 class FakeCRM:
     name = "fake-crm"
@@ -124,7 +128,17 @@ class FakeModel:
         return DraftResult(blocks=[b.model_copy() for b in self.blocks], closing="Regards,\nTeam")
 
     async def recheck(self, claim, passage) -> RecheckVerdict:
+        # Supported when every word of the claim appears in the passage: enough for the tests.
+        words = lambda s: set(re.findall(r"\w+", s.lower()))  # noqa: E731
+        if words(claim) <= words(passage.text):
+            return RecheckVerdict(supported=True, note="The passage states this.")
         return RecheckVerdict(supported=False, note="The passage does not mention that.")
+
+
+def map_ticketing_accounts(team, system: str = "fake") -> None:
+    """Give every staff member an account id in the fake ticketing system ("acc-<staff id>")."""
+    for s in team.staff:
+        s.external_ids[system] = f"acc-{s.id}"
 
 
 def incoming(external_id="EXT-1", **kw) -> IncomingTicket:

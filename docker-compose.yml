@@ -1,5 +1,7 @@
 # Support Desk. `docker compose up` starts the app and Postgres.
 # With no .env file the app starts in demo mode (simulated systems, no network or model calls).
+# The database remembers its mode: live mode will not start on the demo's database volume
+# (remove it with `docker compose down -v`, or run the demo as its own project with -p).
 # Copy .env.example to .env to configure real systems.
 
 services:
@@ -24,11 +26,13 @@ services:
       SUPPORT_DESK_ADMIN_PASSWORD: ${SUPPORT_DESK_ADMIN_PASSWORD:-}
       SUPPORT_DESK_SECRET_KEY: ${SUPPORT_DESK_SECRET_KEY:-}
       SUPPORT_DESK_SECURE_COOKIES: ${SUPPORT_DESK_SECURE_COOKIES:-}
+      SUPPORT_DESK_TRUSTED_PROXIES: ${SUPPORT_DESK_TRUSTED_PROXIES:-}
       SUPPORT_DESK_TEAM_FILE: ${SUPPORT_DESK_TEAM_FILE:-}
       SUPPORT_DESK_TICKETING: ${SUPPORT_DESK_TICKETING:-}
       SUPPORT_DESK_CRM: ${SUPPORT_DESK_CRM:-}
       SUPPORT_DESK_LLM_PROVIDER: ${SUPPORT_DESK_LLM_PROVIDER:-}
       SUPPORT_DESK_LLM_MODEL: ${SUPPORT_DESK_LLM_MODEL:-}
+      SUPPORT_DESK_LLM_TIMEOUT: ${SUPPORT_DESK_LLM_TIMEOUT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       JIRA_BASE_URL: ${JIRA_BASE_URL:-}
@@ -45,7 +49,9 @@ services:
       KB_MCP_URL: ${KB_MCP_URL:-}
       KB_MCP_COMMAND: ${KB_MCP_COMMAND:-}
     ports:
-      - "${APP_PORT:-8000}:8000"
+      # Published on this computer only. Set APP_BIND=0.0.0.0 to accept connections from
+      # other machines (put HTTPS in front first).
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
     volumes:
       - app-data:/data                 # brand uploads
       - ./config:/app/config:ro        # your team file, for example config/team.yaml
@@ -53,9 +59,12 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:16
+    image: postgres:16.6
     environment:
       POSTGRES_USER: support_desk
+      # The default password is for the keyless local demo only: the database is not published
+      # outside the Compose network. Set POSTGRES_PASSWORD in .env for anything real, before the
+      # first start (an existing db-data volume keeps the password it was created with).
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-support-desk-local-only}
       POSTGRES_DB: support_desk
     volumes:

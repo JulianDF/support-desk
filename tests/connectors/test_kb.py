@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from support_desk.connectors.errors import ConnectorError
 from support_desk.connectors.kb_folder import FolderKnowledgeBase, parse_markdown
 from support_desk.connectors.kb_mcp import McpKnowledgeBase
-from support_desk.connectors.errors import ConnectorError
 from support_desk.kb_mcp_server import create_server
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "kb"
@@ -88,3 +88,117 @@ async def test_mcp_failure_is_connector_error():
 def test_mcp_needs_target():
     with pytest.raises(ValueError):
         McpKnowledgeBase()
+
+
+def test_audience_front_matter(caplog):
+    a = parse_markdown("---\naudience: internal\n---\n# T\n\n## S\nx\n", "a")
+    assert a.audience == "internal"
+    assert parse_markdown("# T\n\n## S\nx\n", "b").audience == "public"
+    assert parse_markdown("---\naudience: Public\n---\n# T\n", "c").audience == "public"
+    assert parse_markdown("---\naudience: staff-only\n---\n# T\n", "d").audience == "internal"
+    assert "unknown audience" in caplog.text
+
+
+async def test_duplicate_ids_keep_the_first_and_warn(tmp_path, caplog):
+    (tmp_path / "a.md").write_text("---\nid: same\n---\n# First\n\n## S\nalpha\n")
+    (tmp_path / "b.md").write_text("---\nid: same\n---\n# Second\n\n## S\nbeta\n")
+    kb = FolderKnowledgeBase(tmp_path)
+    assert (await kb.get_article("same")).title == "First"
+    assert "Duplicate article id 'same'" in caplog.text and "a.md" in caplog.text and "b.md" in caplog.text
+
+
+async def test_mcp_carries_audience(tmp_path):
+    (tmp_path / "int.md").write_text("---\naudience: internal\n---\n# Pelican notes\n\n## S\npelican\n")
+    mcp_kb = McpKnowledgeBase(server=create_server(FolderKnowledgeBase(tmp_path)))
+    hits = await mcp_kb.search("pelican")
+    assert hits and hits[0].article.audience == "internal"
+
+
+async def test_mcp_drops_hit_with_stale_passage_index(monkeypatch):
+    class Stale(McpKnowledgeBase):
+        async def _call(self, tool, arguments, client=None):
+            if tool == "search_articles":
+                return [
+                    {"article_id": "a", "passage": 5, "heading": "Gone", "text": "Invented"},
+                    {"article_id": "a", "passage": 0, "heading": "Other", "text": "Not what index 0 says now"},
+                    {"article_id": "a", "passage": 0, "heading": "S", "text": "real"},
+                ]
+            return {"id": "a", "title": "A", "passages": [{"heading": "S", "text": "real"}]}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    import support_desk.connectors.kb_mcp as mod
+    monkeypatch.setattr(mod, "Client", lambda *a, **k: FakeClient())
+    hits = await Stale(url="http://x.test").search("q")
+    assert [(h.article.id, h.passage) for h in hits] == [("a", 0)]
+    assert len(hits[0].article.passages) == 1  # nothing invented
+
+
+async def test_mcp_search_uses_one_connection(monkeypatch):
+    import support_desk.connectors.kb_mcp as mod
+
+    opened = []
+    real = mod.Client
+
+    def counting(*a, **k):
+        opened.append(1)
+        return real(*a, **k)
+
+    monkeypatch.setattr(mod, "Client", counting)
+    mcp_kb = McpKnowledgeBase(server=create_server(FolderKnowledgeBase(FIXTURES)))
+    hits = await mcp_kb.search("rotate api key every 90 days webhook retries", limit=5)
+    assert len(hits) >= 2
+    assert len(opened) == 1
+    assert hits[0].article.passages and hits[0].article.audience == "public"
+
+
+async def test_mcp_search_falls_back_to_get_article_on_one_session(monkeypatch):
+    """An older server that returns only passages: articles are fetched over the same connection."""
+    import support_desk.connectors.kb_mcp as mod
+
+    opened = []
+
+    class FakeClient:
+        async def __aenter__(self):
+            opened.append(1)
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(mod, "Client", lambda *a, **k: FakeClient())
+
+    calls = []
+
+    class Old(McpKnowledgeBase):
+        async def _call(self, tool, arguments, client=None):
+            calls.append((tool, client is not None))
+            if tool == "search_articles":
+                return [{"article_id": "a", "passage": 0, "text": "real"}, {"article_id": "b", "passage": 0}]
+            return {"id": arguments["article_id"], "title": "T", "passages": [{"heading": "S", "text": "real"}]}
+
+    hits = await Old(url="http://x.test").search("q")
+    assert len(hits) == 2 and len(opened) == 1
+    assert all(shared for _, shared in calls)
+
+
+def test_cap_query_keeps_head_and_tail():
+    from support_desk.connectors.kb_folder import MAX_QUERY_CHARS, cap_query
+
+    assert cap_query("short") == "short"
+    q = "HEAD " + "x " * 500_000 + " TAIL"
+    c = cap_query(q)
+    assert len(c) <= MAX_QUERY_CHARS + 1 and c.startswith("HEAD") and c.endswith("TAIL")
+
+
+async def test_search_with_huge_query_is_fast():
+    kb = FolderKnowledgeBase(FIXTURES)
+    start = time.perf_counter()
+    hits = await kb.search("webhook retries " + "filler " * 150_000)
+    assert time.perf_counter() - start < 1.0
+    assert hits and hits[0].article.id == "webhook-retries"

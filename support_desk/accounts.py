@@ -14,7 +14,7 @@ import hmac
 import re
 import secrets
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from support_desk.store import Store, UserRow
 
@@ -175,7 +175,7 @@ class Accounts:
                     staff_id=link,
                     active=True,
                     must_change_password=True,
-                    created_at=datetime.now(timezone.utc),
+                    created_at=datetime.now(UTC),
                 )
             )
             return row.public()

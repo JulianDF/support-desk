@@ -31,7 +31,8 @@ def test_kb():
     assert isinstance(build_knowledge_base({"KB_BACKEND": "folder", "KB_FOLDER": "/tmp"}), FolderKnowledgeBase)
     assert isinstance(build_knowledge_base({"KB_FOLDER": "/tmp"}), FolderKnowledgeBase)
     assert build_knowledge_base({"KB_BACKEND": "folder"}) is None
-    assert isinstance(build_knowledge_base({"KB_BACKEND": "mcp", "KB_MCP_URL": "http://localhost:1/mcp"}), McpKnowledgeBase)
+    mcp = build_knowledge_base({"KB_BACKEND": "mcp", "KB_MCP_URL": "http://localhost:1/mcp"})
+    assert isinstance(mcp, McpKnowledgeBase)
     assert isinstance(build_knowledge_base({"KB_MCP_COMMAND": f"{sys.executable} -V"}), McpKnowledgeBase)
     assert build_knowledge_base({"KB_BACKEND": "mcp"}) is None
 

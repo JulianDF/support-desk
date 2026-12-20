@@ -74,7 +74,7 @@ class SimulatedTicketing:
         return IncomingTicket.model_validate(data["ticket"] if "ticket" in data else data)
 
     async def update_ticket(
-        self, external_id: str, *, owner_external_id: str | None, inquiry: str, priority: str
+        self, external_id: str, *, owner_external_id: str | None, inquiry: str | None, priority: str | None
     ) -> None:
         with self.store.transaction() as tx:
             tx.log(
@@ -87,6 +87,15 @@ class SimulatedTicketing:
         with self.store.transaction() as tx:
             seq = tx.log(self.name, external_id, "private_note", {"text": text}, self.clock.now())
         return f"demo-note-{seq}"
+
+    async def list_notes(self, external_id: str) -> list[tuple[str, str]]:
+        with self.store.transaction() as tx:
+            entries = tx.log_entries(self.name)
+        return [
+            (f"demo-note-{e['seq']}", (e["payload"] or {}).get("text", ""))
+            for e in entries
+            if e["external_id"] == external_id and e["kind"] == "private_note"
+        ]
 
 
 class SimulatedCRM:

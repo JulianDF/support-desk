@@ -1,11 +1,14 @@
 .git
 .github
 .venv
+.venv*/
 .env
 .env.*
 !.env.example
 **/__pycache__
 .pytest_cache
+.ruff_cache
+.DS_Store
 *.egg-info
 *.db
 data/
@@ -14,3 +17,5 @@ tests/
 reference/
 docs/
 articles/
+AGENTS.md
+CLAUDE.md

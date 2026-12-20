@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from support_desk.accounts import AccountError, Accounts
+from support_desk.accounts import AccountError, Accounts, burn_time
 from support_desk.config import Settings, load_settings
+from support_desk.intake import IntakeWorker
 from support_desk.rules.workflow import WorkflowError
 from support_desk.service import TicketNotFound
-from support_desk.store import Store
+from support_desk.store import StaleTicket, Store
 from support_desk.web import api, auth, brand, webhooks
 from support_desk.web.auth import ApiError, logged_in
+from support_desk.web.security import SecurityHeaders
 
 log = logging.getLogger(__name__)
 
@@ -27,9 +30,20 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     wiring = build(settings, store)
 
-    app = FastAPI(title="Support Desk", docs_url=None, redoc_url=None, openapi_url=None)
+    intake = IntakeWorker(wiring.desk)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        intake.start()  # events a previous run accepted but did not finish
+        # Prepare the dummy hash now, so the first login for an unknown name is not slower.
+        await run_in_threadpool(burn_time, "")
+        yield
+        await intake.stop()
+
+    app = FastAPI(title="Support Desk", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.state.desk = wiring.desk
+    app.state.intake = intake
     app.state.demo = wiring.demo
     app.state.brand = brand.BrandStore(settings.default_brand_dir, settings.brand_dir)
     app.state.login_limiter = auth.LoginLimiter()
@@ -45,6 +59,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         same_site="lax",
         https_only=settings.secure_cookies,
     )
+    app.add_middleware(SecurityHeaders, hsts=settings.secure_cookies)
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
@@ -57,6 +72,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.exception_handler(WorkflowError)
     async def _workflow_error(request: Request, exc: WorkflowError):
         return JSONResponse({"error": str(exc)}, status_code=409)
+
+    @app.exception_handler(StaleTicket)
+    async def _stale(request: Request, exc: StaleTicket):
+        return JSONResponse({"error": exc.message}, status_code=409)
 
     @app.exception_handler(TicketNotFound)
     async def _not_found(request: Request, exc: TicketNotFound):
@@ -72,7 +91,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     @app.get("/healthz")
     def healthz():
-        return {"status": "ok", "mode": settings.mode}
+        # Public (the container health check uses it): a bare status only.
+        # The mode and intake counts are at /api/health for the admin.
+        return {"status": "ok"}
 
     app.include_router(auth.router())
     app.include_router(brand.router(auth.require_session, auth.require_admin, auth.same_origin))

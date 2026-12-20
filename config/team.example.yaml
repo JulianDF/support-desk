@@ -18,6 +18,15 @@ restricted:
   Access: access
   Complaint: complaints
 
+# Optional. Words or phrases that indicate a restricted inquiry type (matched as whole words,
+# ignoring case). When the ticket text contains one and the AI suggested a different type, the
+# ticket is flagged for a rep's review. Ticket text can try to steer the AI, so this check does
+# not depend on the AI. Leave the block out to turn the check off.
+restricted_keywords:
+  Billing: [invoice, refund, charged twice, payment failed, credit card]
+  Access: [password reset, locked out, login email, two-factor, account owner]
+  Complaint: [formal complaint, complaint]
+
 # Optional text shown in "Why assigned to me?" for each qualification.
 # Without an entry the reason reads "Holds the <qualification> qualification".
 restricted_reasons:
@@ -27,8 +36,15 @@ restricted_reasons:
 escalation:
   - {tier: Gold, priority: P1, require: on_call}
 
-# Tried in order when nobody is eligible: the first one on shift is used,
-# otherwise the last one listed, regardless of shift.
+# The supervisors. When nobody is eligible, one of them owns the ticket and coordinates
+# coverage: someone on shift first (then, with login accounts in use, someone with an active
+# account; then someone holding the ticket's qualification or inquiry type; then someone
+# speaking its language), in the order listed; when none is on shift, the last one listed.
+# Restrictions stay in force: a supervisor without the qualification of a restricted inquiry
+# type cannot approve its reply, and the ticket is flagged in "Needs attention" until it is
+# handed off or reassigned. Supervisors can also reassign any ticket at once, with a reason
+# (for example when its owner is off sick or has left); the ordinary handoff from rep to rep
+# still waits for the recipient to accept.
 fallback_supervisors: [lead-1, manager-1]
 
 # Account tiers, and the one used when the CRM has no account for the customer.
@@ -54,6 +70,8 @@ sla_targets:
 #   thu: ["09:00-12:00", "13:00-18:00"]
 #   fri: ["09:00-17:00"]
 # Optional dates (YYYY-MM-DD) that are closed all day. Only used with business_hours.
+# With business_hours, shifts also follow this calendar: nobody is on shift on a holiday, and a
+# person without their own `days` (see staff below) works the days that have business hours.
 # holidays: ["2026-12-25", "2026-12-26"]
 
 # Optional. One line per priority saying when it applies, written about the customer's
@@ -64,7 +82,18 @@ priority_guidance:
   P3: A question or a minor problem with a workaround, and no deadline pressure.
   P4: A general enquiry, feedback or a cosmetic issue.
 
-# AI suggestions with a confidence below this (0-100) are flagged for review.
+# Optional. Words or word stems that mark a commitment. A drafted paragraph that uses one its
+# cited knowledge base section does not (or any figure, amount, percentage or time span the
+# section does not contain) is flagged, and the rep confirms it before approving. The same check
+# runs on the sign-off. Leave it out for the built-in list (English, German, Spanish and French
+# stems such as refund, credit, compensat, guarant, "we will"); an empty list turns the word
+# rule off but keeps the figure rule.
+# commitment_words: [refund, credit, compensat, guarant, discount, waive, we will]
+
+# AI suggestions with a confidence below this (0-100) are flagged for review. Some suggestions are
+# flagged whatever the confidence: the most urgent priority, a restricted inquiry type, a language
+# nobody on the team covers, and the restricted_keywords check above. A flagged priority is not
+# written to the ticketing system until a rep confirms or changes it.
 review_below_confidence: 80
 
 staff:
@@ -77,9 +106,15 @@ staff:
     qualifications: []               # for restricted types, e.g. billing, access, complaints
     specialist: false                # true = can receive "specialist handoff" requests
     on_call: false                   # true = counts for escalation rules
-    shift: "09:00-17:00"             # HH:MM-HH:MM in the timezone above; omit = always on shift
-    available: true                  # false removes the person from routing (leave, sick)
-    external_ids: {jira: ""}         # the person's account id in the ticketing system
+    shift: "09:00-17:00"             # HH:MM-HH:MM (24-hour) in the timezone above; the end may be 24:00,
+                                     # an end before the start crosses midnight (it belongs to the day it
+                                     # starts on); omit = always on shift
+    days: [mon, tue, wed, thu, fri]  # optional weekdays worked (mon ... sun); omitted = the days with
+                                     # business_hours when that block is set, otherwise every day
+    available: true                  # false removes the person from routing (leave, sick); their open
+                                     # tickets are flagged in "Needs attention" for a supervisor
+    external_ids: {jira: ""}         # the person's account id in the ticketing system; without it the
+                                     # assignee there is not updated and the ticket shows a warning
     initials: A1                     # optional, display only
     color: blue                      # optional, display only
   - id: agent-2

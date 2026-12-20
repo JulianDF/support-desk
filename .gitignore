@@ -1,11 +1,30 @@
 .venv
+.venv*/
 __pycache__/
-.pytest_cache
+.pytest_cache/
+.ruff_cache/
 *.egg-info
+.DS_Store
 .env
+.env.*
+!.env.example
 /data/
 /uploads/
 *.db
 
-# Local knowledge base folder mounted by docker-compose
-articles/
+# Real team and routing file (staff names): copy config/team.example.yaml to config/team.yaml
+config/team.yaml
+
+# Local knowledge base folder mounted by docker-compose (the folder itself is tracked)
+articles/*
+!articles/.gitkeep
+
+# Internal working material, not part of the published repository
+AGENTS.md
+CLAUDE.md
+reference/
+docs/source/
+docs/inventory.md
+docs/plan.md
+docs/spec.md
+docs/red-team-*.md

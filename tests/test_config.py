@@ -16,7 +16,8 @@ ROOT = Path(__file__).parent.parent
 GOOD = {
     "SUPPORT_DESK_MODE": "live",
     "SUPPORT_DESK_ADMIN_PASSWORD": "a-long-test-password",
-    "SUPPORT_DESK_SECRET_KEY": "test-secret",
+    "SUPPORT_DESK_SECRET_KEY": "test-secret-key-of-at-least-32-characters",
+    "SUPPORT_DESK_SECURE_COOKIES": "0",  # TestClient talks plain HTTP
     "SUPPORT_DESK_TEAM_FILE": str(EXAMPLE_TEAM),
     "DATABASE_URL": "sqlite://",
 }
@@ -25,8 +26,50 @@ GOOD = {
 def test_demo_detection():
     assert is_demo({}) is True
     assert is_demo({"SUPPORT_DESK_MODE": "demo", "JIRA_BASE_URL": "https://x"}) is True
-    assert is_demo({"JIRA_BASE_URL": "https://x"}) is False
     assert is_demo({"SUPPORT_DESK_MODE": "live"}) is False
+    assert is_demo({"SUPPORT_DESK_MODE": "  Live "}) is False
+    assert is_demo({"SUPPORT_DESK_MODE": " DEMO"}) is True
+
+
+@pytest.mark.parametrize("value", ["production", "prod", "true", "1", "demo-ish"])
+def test_unknown_mode_refuses_to_start(value):
+    with pytest.raises(ConfigError, match="must be 'demo' or 'live'"):
+        load_settings({**GOOD, "SUPPORT_DESK_MODE": value})
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("SUPPORT_DESK_ADMIN_PASSWORD", "my-strong-password"),
+        ("SUPPORT_DESK_ADMIN_USER", "owner"),
+        ("SUPPORT_DESK_SECRET_KEY", "s" * 40),
+        ("SUPPORT_DESK_TEAM_FILE", str(EXAMPLE_TEAM)),
+        ("SUPPORT_DESK_TICKETING", "jira"),
+        ("SUPPORT_DESK_CRM", "hubspot"),
+        ("JIRA_BASE_URL", "https://x.example"),
+        ("JIRA_EMAIL", "a@example.test"),
+        ("JIRA_API_TOKEN", "t"),
+        ("JIRA_WEBHOOK_SECRET", "w"),
+        ("HUBSPOT_ACCESS_TOKEN", "h"),
+        ("DATABASE_URL", "postgresql://u:p@db:5432/desk"),
+    ],
+)
+def test_unset_mode_with_a_live_setting_refuses_to_start(name, value):
+    with pytest.raises(ConfigError, match=f"SUPPORT_DESK_MODE is not set.*{name}"):
+        load_settings({name: value})
+
+
+def test_unset_mode_with_nothing_configured_is_the_demo():
+    # The keyless default, also with the database URL docker-compose.yml sets by default.
+    compose_url = "postgresql://support_desk:support-desk-local-only@db:5432/support_desk"
+    assert load_settings({}).demo is True
+    assert load_settings({"DATABASE_URL": compose_url, "SUPPORT_DESK_DATA_DIR": "/data"}).demo
+
+
+@pytest.mark.parametrize("name", ["SUPPORT_DESK_ADMIN_PASSWORD", "SUPPORT_DESK_ADMIN_USER"])
+def test_demo_never_replaces_a_configured_admin_login(name):
+    with pytest.raises(ConfigError, match="admin / admin"):
+        load_settings({"SUPPORT_DESK_MODE": "demo", name: "configured"})
 
 
 def test_live_settings_load():

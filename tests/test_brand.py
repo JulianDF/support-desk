@@ -13,7 +13,8 @@ from support_desk.web.brand import BrandError, clean_colors, sanitize_svg, sniff
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 EVIL_SVG = b"""<?xml version="1.0"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10" onload="alert(1)">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 10 10" onload="alert(1)">
   <script>alert(2)</script>
   <foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>
   <a href="javascript:alert(3)"><rect width="10" height="10" onclick="alert(4)" fill="url(https://evil.example/x)"/></a>
@@ -52,7 +53,9 @@ def test_svg_sanitiser_removes_active_content():
     out = sanitize_svg(EVIL_SVG).decode()
     for bad in ("script", "foreignObject", "onload", "onclick", "javascript:", "evil.example", "data:", "@import"):
         assert bad not in out, bad
-    assert 'href="#ok"' in out and "<circle" in out and "fill:#fff" in out
+    # <style> and style attributes are gone; a plain style property is kept as an attribute.
+    assert "<style" not in out and "style=" not in out
+    assert 'href="#ok"' in out and "<circle" in out and 'fill="#fff"' in out
 
 
 def test_svg_with_doctype_or_entities_is_refused():

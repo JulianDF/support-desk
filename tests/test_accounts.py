@@ -25,7 +25,8 @@ def live(tmp_path):
             "DATABASE_URL": "sqlite://",
             "SUPPORT_DESK_TEAM_FILE": str(EXAMPLE_TEAM),
             "SUPPORT_DESK_ADMIN_PASSWORD": ADMIN_PASSWORD,
-            "SUPPORT_DESK_SECRET_KEY": "test-secret",
+            "SUPPORT_DESK_SECRET_KEY": "test-secret-key-of-at-least-32-characters",
+            "SUPPORT_DESK_SECURE_COOKIES": "0",  # TestClient talks plain HTTP
             "SUPPORT_DESK_BRAND_DIR": str(tmp_path / "brand"),
         }
     )
@@ -114,14 +115,17 @@ def test_account_lifecycle(live):
     # first login: only the password change is allowed
     rep = login(live, "REP.ONE", FIRST)
     s = rep.get("/api/state").json()
-    assert s["me"] == {"user": "Rep.One", "role": "rep", "staff_id": a, "can_switch_staff": False, "must_change_password": True}
+    assert s["me"] == {
+        "user": "Rep.One", "role": "rep", "staff_id": a, "can_switch_staff": False, "must_change_password": True,
+    }
     assert "tickets" not in s and "team" not in s
     assert rep.get("/api/articles/anything").status_code == 403
     r = rep.post("/api/account/password", json={"current_password": "wrong-password", "new_password": SECOND})
     assert r.status_code == 403
     r = rep.post("/api/account/password", json={"current_password": FIRST, "new_password": FIRST})
     assert r.status_code == 422
-    assert rep.post("/api/account/password", json={"current_password": FIRST, "new_password": SECOND}).status_code == 200
+    r = rep.post("/api/account/password", json={"current_password": FIRST, "new_password": SECOND})
+    assert r.status_code == 200
     s = rep.get("/api/state").json()
     assert s["me"]["must_change_password"] is False and s["me"]["staff_id"] == a and "tickets" in s
 
@@ -136,7 +140,8 @@ def test_account_lifecycle(live):
     assert admin.delete(f"/api/users/{uid}").json() == {"deleted": uid}
     assert rep.get("/api/state").status_code == 401
     assert admin.delete(f"/api/users/{uid}").status_code == 404
-    assert TestClient(live).post("/login", data={"username": "rep.one", "password": "third-password-3"}).status_code == 401
+    r = TestClient(live).post("/login", data={"username": "rep.one", "password": "third-password-3"})
+    assert r.status_code == 401
 
 
 def test_weak_passwords_rejected(live):
@@ -220,7 +225,9 @@ def test_brand_upload_is_admin_only(live):
 
 def test_admin_password_is_not_changed_in_the_app(live):
     admin = admin_of(live)
-    r = admin.post("/api/account/password", json={"current_password": ADMIN_PASSWORD, "new_password": "another-password"})
+    r = admin.post(
+        "/api/account/password", json={"current_password": ADMIN_PASSWORD, "new_password": "another-password"}
+    )
     assert r.status_code == 409
 
 
@@ -228,9 +235,13 @@ def test_table_admin_account(live):
     admin = admin_of(live)
     r = admin.post("/api/users", json={"username": "second-admin", "password": FIRST, "role": "admin"})
     assert r.status_code == 201 and r.json()["staff_id"] is None
-    r = admin.post("/api/users", json={"username": "third-admin", "password": FIRST, "role": "admin", "staff_id": staff_ids(live)[0]})
+    r = admin.post(
+        "/api/users",
+        json={"username": "third-admin", "password": FIRST, "role": "admin", "staff_id": staff_ids(live)[0]},
+    )
     assert r.status_code == 422
-    assert admin.post("/api/users", json={"username": "boss", "password": FIRST, "role": "owner", "staff_id": None}).status_code == 422
+    r = admin.post("/api/users", json={"username": "boss", "password": FIRST, "role": "owner", "staff_id": None})
+    assert r.status_code == 422
     other = login(live, "second-admin", FIRST)
     other.post("/api/account/password", json={"current_password": FIRST, "new_password": SECOND})
     assert other.get("/api/users").status_code == 200

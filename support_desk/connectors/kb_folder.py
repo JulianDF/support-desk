@@ -4,21 +4,44 @@ Each file is an article. The title comes from the YAML front matter key `title`
 or, failing that, the first `#` heading. The id comes from the front matter key
 `id` or the file name stem. Each `##` section is a passage. Ranking is BM25,
 written by hand, and a hit is the best passage of an article.
+
+Front matter `audience: internal` marks an article for staff only: it stays
+searchable here, but the support desk never sends it to the drafting model or
+cites it in a customer reply. Without the key an article is public; an unknown
+value is treated as internal (the safe side) and logged.
+When two files declare the same id, the first file (in path order) is kept and
+a warning names both.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import math
 import re
+import threading
 from pathlib import Path
 
 import yaml
 
 from support_desk.models import Article, Passage, SearchHit
 
+log = logging.getLogger(__name__)
+
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
 _K1 = 1.5
 _B = 0.75
+
+
+MAX_QUERY_CHARS = 4000
+
+
+def cap_query(query: str, limit: int = MAX_QUERY_CHARS) -> str:
+    """Keep the head and the tail of a long query: the subject and opening and the latest lines matter most."""
+    if len(query) <= limit:
+        return query
+    half = limit // 2
+    return query[:half] + "\n" + query[-half:]
 
 
 def tokenize(text: str) -> list[str]:
@@ -77,12 +100,17 @@ def parse_markdown(raw: str, fallback_id: str) -> Article:
     elif intro:
         passages.insert(0, Passage(heading="Overview", text=intro))
 
+    audience = str(meta.get("audience") or "public").strip().lower()
+    if audience not in ("public", "internal"):
+        log.warning("Article %s: unknown audience %r, treated as internal", meta.get("id") or fallback_id, audience)
+        audience = "internal"
     return Article(
         id=str(meta.get("id") or fallback_id),
         title=title or fallback_id,
         section=str(meta.get("section") or ""),
         updated=str(meta.get("updated") or ""),
         url=str(meta["url"]) if meta.get("url") else None,
+        audience=audience,
         passages=passages,
     )
 
@@ -98,6 +126,7 @@ class FolderKnowledgeBase:
         self._docs: list[tuple[str, int, dict[str, int], int]] = []
         self._df: dict[str, int] = {}
         self._avg_len = 0.0
+        self._lock = threading.Lock()
 
     # -- loading -----------------------------------------------------------
 
@@ -112,12 +141,20 @@ class FolderKnowledgeBase:
         if sig == self._sig:
             return
         articles: dict[str, Article] = {}
+        origin: dict[str, Path] = {}
         for p in files:
             try:
                 article = parse_markdown(p.read_text(encoding="utf-8"), p.stem)
             except (OSError, UnicodeDecodeError):
                 continue
+            if article.id in articles:
+                log.warning(
+                    "Duplicate article id %r in %s and %s: keeping %s",
+                    article.id, origin[article.id], p, origin[article.id],
+                )
+                continue
             articles[article.id] = article
+            origin[article.id] = p
         docs = []
         df: dict[str, int] = {}
         for art in articles.values():
@@ -136,7 +173,12 @@ class FolderKnowledgeBase:
     # -- protocol ----------------------------------------------------------
 
     async def search(self, query: str, limit: int = 5) -> list[SearchHit]:
-        self._reload_if_changed()
+        # Loading and scoring are CPU and disk work: keep them off the event loop.
+        return await asyncio.to_thread(self._search, cap_query(query), limit)
+
+    def _search(self, query: str, limit: int) -> list[SearchHit]:
+        with self._lock:
+            self._reload_if_changed()
         terms = list(dict.fromkeys(tokenize(query)))
         n = len(self._docs)
         if not terms or n == 0 or limit <= 0:
@@ -160,5 +202,9 @@ class FolderKnowledgeBase:
         ]
 
     async def get_article(self, article_id: str) -> Article | None:
-        self._reload_if_changed()
+        return await asyncio.to_thread(self._get_article, article_id)
+
+    def _get_article(self, article_id: str) -> Article | None:
+        with self._lock:
+            self._reload_if_changed()
         return self._articles.get(article_id)

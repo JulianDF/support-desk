@@ -13,8 +13,8 @@ from pydantic import BaseModel, Field
 
 from support_desk import clock as clock_mod
 from support_desk.models import IncomingTicket, RoutingFields
-from support_desk.rules.routing import load_counts
-from support_desk.service import Desk
+from support_desk.rules.routing import load_counts, waiting_counts
+from support_desk.service import RESOLVED_LIMIT, Desk, InvalidField
 from support_desk.team import is_available
 from support_desk.web.auth import (
     ApiError,
@@ -61,6 +61,15 @@ class HandoffBody(RouteBody):
     note: str = Field("", max_length=2000)
 
 
+class ReassignPreviewBody(BaseModel):
+    fields: RoutingFields | None = None  # None: keep the ticket's routing fields
+    to_id: str | None = Field(None, max_length=64)  # None: the routing rules choose
+
+
+class ReassignBody(ReassignPreviewBody):
+    reason: str = Field(max_length=2000)
+
+
 class PriorityBody(BaseModel):
     priority: str
 
@@ -90,7 +99,7 @@ def desk_of(request: Request) -> Desk:
 
 def default_actor(desk: Desk) -> str | None:
     """The first person in the team file who owns tickets."""
-    owners = {t.owner for t in desk.list_tickets()}
+    owners = desk.owner_ids()
     return next((s.id for s in desk.team.staff if s.id in owners), None)
 
 
@@ -128,6 +137,7 @@ def actor_of(request: Request) -> str | None:
 def team_view(desk: Desk, tickets, now) -> dict:
     team = desk.team
     load = load_counts(tickets)
+    waiting = waiting_counts(tickets)
     staff = []
     for s in team.staff:
         initials = s.initials or "".join(w[0] for w in s.name.split()[:2]).upper()
@@ -147,7 +157,8 @@ def team_view(desk: Desk, tickets, now) -> dict:
                 "specialist": s.specialist,
                 "on_call": s.on_call,
                 "available": is_available(team, s, now),
-                "load": load.get(s.id, 0),
+                "load": load.get(s.id, 0),  # Open tickets and incoming handoffs
+                "waiting": waiting.get(s.id, 0),  # replied, waiting for the customer
             }
         )
     return {
@@ -160,7 +171,8 @@ def team_view(desk: Desk, tickets, now) -> dict:
         "default_tier": team.default_tier,
         "sla_targets": team.sla_targets,
         "review_below_confidence": team.review_below_confidence,
-        "fallback_supervisors": team.fallback_supervisors,
+        "fallback_supervisors": team.fallback_supervisors,  # the supervisors
+        "languages": team.languages,
     }
 
 
@@ -172,7 +184,7 @@ def router() -> APIRouter:
     def state(request: Request):
         desk = desk_of(request)
         now = desk.now()
-        tickets = desk.list_tickets()
+        tickets, resolved_total = desk.queue(RESOLVED_LIMIT)
         who: Identity = identity(request)
         me = {
             "user": who.user,
@@ -194,10 +206,15 @@ def router() -> APIRouter:
             "now_label": clock_mod.label(now, desk.team.timezone, desk.clock.frozen),
             "me": me,
             "team": team_view(desk, tickets, now),
-            "tickets": [desk.view(t, now) for t in tickets],
+            "tickets": desk.views(tickets, now),
+            # Every unresolved ticket is listed; resolved ones only the most recent RESOLVED_LIMIT.
+            "resolved_total": resolved_total,
             "brand": request.app.state.brand.public(),
             "capabilities": desk.capabilities(),
         }
+        if who.is_admin:
+            # Incoming ticket events not processed yet, and the ones that failed (with their error).
+            out["intake"] = request.app.state.intake.status()
         if desk.demo:
             by_external = {t.external_id: t.id for t in tickets}
             log: dict[str, list] = {}
@@ -228,6 +245,15 @@ def router() -> APIRouter:
 
     admin = [Depends(require_admin)]
     admin_mutate = [Depends(require_admin), Depends(same_origin)]
+
+    @r.get("/health", dependencies=admin)
+    def health(request: Request):
+        counts = request.app.state.intake.status(failed_limit=0)
+        return {
+            "status": "ok",
+            "mode": request.app.state.settings.mode,
+            "intake": {"pending": counts["pending"], "failed": counts["failed"]},
+        }
 
     @r.get("/users", dependencies=admin)
     def list_users(request: Request):
@@ -267,23 +293,50 @@ def router() -> APIRouter:
             raise ApiError(404, "Article not found.")
         return a.model_dump(mode="json")
 
-    @r.post("/tickets/{tid}/route-preview", dependencies=mutate)
-    def route_preview(request: Request, tid: str, body: RouteBody):
-        result = desk_of(request).route_preview(tid, body.fields, body.specialist)
+    def preview(result) -> dict:
         return {
             "person": {"id": result.person.id, "name": result.person.name, "role": result.person.role},
             "why": result.why,
             "fallback": result.fallback,
         }
 
+    def invalid(exc: InvalidField) -> ApiError:
+        return ApiError(422, str(exc))
+
+    @r.post("/tickets/{tid}/route-preview", dependencies=mutate)
+    def route_preview(request: Request, tid: str, body: RouteBody):
+        try:
+            return preview(desk_of(request).route_preview(tid, body.fields, body.specialist))
+        except InvalidField as exc:
+            raise invalid(exc) from exc
+
     def done(request: Request, ticket) -> dict:
         return desk_of(request).view(ticket)
 
     @r.post("/tickets/{tid}/handoff", dependencies=mutate)
     async def handoff(request: Request, tid: str, body: HandoffBody):
-        t = await desk_of(request).request_handoff(
-            tid, body.fields, body.specialist, body.note, actor_of(request)
-        )
+        try:
+            t = await desk_of(request).request_handoff(
+                tid, body.fields, body.specialist, body.note, actor_of(request)
+            )
+        except InvalidField as exc:
+            raise invalid(exc) from exc
+        return done(request, t)
+
+    # Supervisors (fallback_supervisors in the team file) move a ticket at once, with a reason.
+    @r.post("/tickets/{tid}/reassign-preview", dependencies=mutate)
+    def reassign_preview(request: Request, tid: str, body: ReassignPreviewBody):
+        try:
+            return preview(desk_of(request).reassign_preview(tid, body.fields, body.to_id, actor_of(request)))
+        except InvalidField as exc:
+            raise invalid(exc) from exc
+
+    @r.post("/tickets/{tid}/reassign", dependencies=mutate)
+    async def reassign(request: Request, tid: str, body: ReassignBody):
+        try:
+            t = await desk_of(request).reassign(tid, body.fields, body.to_id, body.reason, actor_of(request))
+        except InvalidField as exc:
+            raise invalid(exc) from exc
         return done(request, t)
 
     simple = {
@@ -329,6 +382,16 @@ def router() -> APIRouter:
     @r.post("/tickets/{tid}/draft/{index}/checked", dependencies=mutate)
     async def checked(request: Request, tid: str, index: int):
         t = await desk_of(request).mark_checked(tid, index, actor_of(request))
+        return done(request, t)
+
+    @r.post("/tickets/{tid}/draft/{index}/delete", dependencies=mutate)
+    async def delete_block(request: Request, tid: str, index: int):
+        t = await desk_of(request).delete_block(tid, index, actor_of(request))
+        return done(request, t)
+
+    @r.post("/tickets/{tid}/closing/checked", dependencies=mutate)
+    async def closing_checked(request: Request, tid: str):
+        t = await desk_of(request).confirm_closing(tid, actor_of(request))
         return done(request, t)
 
     # ---- demo only

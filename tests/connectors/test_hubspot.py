@@ -22,7 +22,8 @@ def happy(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"results": [{"toObjectId": 9001, "associationTypes": []}]})
     if p == "/crm/v3/objects/companies/9001":
         assert request.url.params["properties"] == "name,support_tier"
-        return httpx.Response(200, json={"id": "9001", "properties": {"name": "Example Co", "support_tier": "Enterprise"}})
+        props = {"name": "Example Co", "support_tier": "Enterprise"}
+        return httpx.Response(200, json={"id": "9001", "properties": props})
     return httpx.Response(404)
 
 
