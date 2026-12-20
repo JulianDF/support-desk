@@ -1,4 +1,4 @@
-# Demo team and routing configuration (fixtures converted from the mock app).
+# Demo team and routing configuration.
 # Format: see config/team.example.yaml.
 timezone: Europe/Berlin
 inquiry_types:

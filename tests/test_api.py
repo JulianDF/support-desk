@@ -1,4 +1,4 @@
-"""HTTP API in demo mode (SQLite in memory), including the mock's walkthrough."""
+"""HTTP API in demo mode (SQLite in memory), including the demo walkthroughs."""
 
 from __future__ import annotations
 

@@ -77,7 +77,7 @@ def seed_tickets(now: datetime | None = None) -> list[Ticket]:
     """Build the ten demo tickets.
 
     created_at is the snapshot date at the first message's HH:MM (team timezone),
-    so deadlines derived against the snapshot clock match the mock exactly.
+    so deadlines derived against the snapshot clock match the deadlines stored in the demo fixtures.
     """
     snap_now, tzname = load_snapshot()
     tz = ZoneInfo(tzname)

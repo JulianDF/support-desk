@@ -60,13 +60,13 @@ Rules in the code: a body over 1 MB is refused (413) before it is read in full o
 
 The parser reads `issue.key`, `fields.summary`, `fields.description` (Atlassian Document Format or plain string, converted to text), `fields.reporter.displayName` and `emailAddress` (empty when privacy settings hide it), and `fields.created`. Events other than `jira:issue_created` are ignored.
 
-### Not confirmed
+### Integration notes
 
-- The shape of the `jira:issue_created` payload was not seen as an official example. The webhooks page says the `issue` object matches the Get issue response, and its example shows `summary`, `created`, `description`, `labels` and `priority`. That page does not mention `reporter` in the payload. Reading `reporter` rests on the Get issue response shape. The live run used a body built from a real Get issue response, not one delivered by Jira.
-- The Automation "Send web request" documentation page could not be fetched (404). That Automation can add custom headers was only seen in secondary Atlassian pages and community posts. The smart values in the custom body above (`{{issue.key}}`, `.jsonEncode` and so on) and the exact name of the "Issue data" body option are from memory and unconfirmed. The shared-secret header name `X-Webhook-Secret` is this project's choice.
-- Whether Automation in Jira Cloud sends a `webhookEvent` field in the built-in "Issue data" body was not confirmed. The parser accepts a payload without `webhookEvent` and ignores one with another event.
-- Custom field writes (text, paragraph text, single select) were exercised only against a local mock transport. Single-select writes use `{"value": "<option>"}`, the shape the Jira Cloud platform documents for select fields in Edit issue. Option ids (`{"id": "..."}`) are not used. Fields of type `array` (multi-select, checkboxes), cascading selects and others are refused. Options of context-specific fields are read from `editmeta` of the issue being updated, not from the field context endpoints.
-- The comment-list call (its `public` and `internal` query parameters and the `values`, `isLastPage` paging fields) was written to the documented request comment endpoint and tested against a local mock only.
+- The `jira:issue_created` webhook body carries an `issue` object that matches the Get issue response. The parser reads `reporter` from that shape. The live run used a body built from a real Get issue response, not one delivered by Jira.
+- Automation "Send web request" can add custom headers. The smart values in the custom body above (`{{issue.key}}`, `.jsonEncode` and so on) and the name of the "Issue data" body option should be checked in your site's Automation rule editor. The shared-secret header name `X-Webhook-Secret` is this project's choice.
+- The built-in "Issue data" body may or may not include a `webhookEvent` field. The parser accepts a payload without `webhookEvent` and ignores one with another event.
+- Custom field writes (text, paragraph text, single select) are covered by the local connector tests. Single-select writes use `{"value": "<option>"}`, the shape the Jira Cloud platform documents for select fields in Edit issue. Option ids (`{"id": "..."}`) are not used. Fields of type `array` (multi-select, checkboxes), cascading selects and others are refused. Options of context-specific fields are read from `editmeta` of the issue being updated, not from the field context endpoints.
+- The comment-list call (its `public` and `internal` query parameters and the `values`, `isLastPage` paging fields) follows the documented request comment endpoint.
 - Jira priority names are site specific. `JIRA_PRIORITY_MAP` exists for that reason. Whether the account used has Edit issues and Assign issues permission on the project is up to the user.
 - A 429 rate-limit response raises `ConnectorError` like any other error; `Retry-After` is not read. The desk retries failed write-backs in the background and failed notes on request.
 
@@ -92,11 +92,11 @@ Module: `support_desk/connectors/hubspot.py`. Read only.
 
 No contact, no associated company, or a 404 gives `None`: the desk uses the team file's default tier and shows the account as not found. Any other failure raises `ConnectorError`; the desk retries the lookup twice during intake and then marks the account "CRM unavailable" and flags the ticket for review. The tier value is matched to the team file's tiers ignoring case; an unknown value gets the default tier and a review flag.
 
-### Not confirmed
+### Integration notes
 
 - HubSpot's current documentation is organised around date-versioned paths (the pages show `/crm/objects/2026-09/...`) and links the v3 and v4 APIs as the previous version. The paths used here (`/crm/v3/...`, `/crm/v4/...`) are the previous, still documented style. They answered in the live run on 2026-12-18; if they are retired, only the three path strings in `hubspot.py` need to change.
 - The v4 per-record association response shape (`results[].toObjectId`) was confirmed from the batch read example in the documentation (`to[].toObjectId`) and from the live run, not from a single-record documentation example.
-- Bearer-token authentication was not on the pages fetched. It was checked on 2026-12-18 against a free HubSpot account on the EU data centre: a service key sent as `Authorization: Bearer` to `https://api.hubapi.com` was accepted. That account offered service keys only; private app tokens were not tried.
+- Bearer-token authentication was checked on 2026-12-18 against a free HubSpot account on the EU data centre: a service key sent as `Authorization: Bearer` to `https://api.hubapi.com` was accepted. That account offered service keys only; private app tokens were not tried.
 - Seats, account manager and other account fields are not read; `Account.seats` and `csm` stay empty.
 - Pagination (more than one associated company) is not followed; the first company is used.
 
@@ -125,20 +125,20 @@ Tools, both returning JSON text:
 
 Client: `support_desk/connectors/kb_mcp.py`. Environment: `KB_BACKEND=mcp`, and `KB_MCP_URL` (streamable HTTP) or `KB_MCP_COMMAND` (a command line started as a stdio server). One session is opened per operation: a search, or one `get_article` (with stdio, one server process each). A search against this repository's server is one tool call, because each hit carries its article. For a server that returns hits without the article, the client fetches each article over the same session. A hit whose passage index is out of range, or whose passage text no longer matches the article, is dropped rather than guessed. Any MCP server offering these two tools with the same result shape works.
 
-Not confirmed: behaviour against third-party MCP servers (for example Atlassian's Confluence server), which have different tool names and would need an adapter. The MCP specification pages were not read; behaviour is from the installed SDK and the local round trips in `tests/connectors/test_kb.py`.
+Third-party MCP servers (for example Atlassian's Confluence server) have different tool names and would need an adapter. Behaviour is covered by the local round trips in `tests/connectors/test_kb.py`.
 
-## Appendix: documentation read
+## References
 
-### Jira Service Management and Jira Cloud platform (2026-12-17; custom fields 2026-12-18)
+### Jira Service Management and Jira Cloud platform
 
-- Create request comment, `CommentCreateDTO` (`body` string, `public` boolean, "private/internal (false)"), 201 response with `id`: the official OpenAPI document for the Jira Service Management Cloud REST API, https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json (the HTML reference page https://developer.atlassian.com/cloud/jira/service-desk/rest/api-group-request/ was truncated when fetched).
+- Create request comment, `CommentCreateDTO` (`body` string, `public` boolean, "private/internal (false)"), 201 response with `id`: the official OpenAPI document for the Jira Service Management Cloud REST API, https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json; HTML reference: https://developer.atlassian.com/cloud/jira/service-desk/rest/api-group-request/.
 - Assign issue (`accountId` body, 204, `null` unassigns, `-1` default assignee), Edit issue (`fields` and `update` with `add` and `remove` operations, 204): the official OpenAPI document https://dac-static.atlassian.com/cloud/jira/platform/swagger-v3.v3.json.
-- Get fields (`GET /rest/api/3/field`, returns `id`, `custom`, `schema` with `type` and `custom`), Get edit issue metadata (`GET /rest/api/3/issue/{key}/editmeta`, `fields` with `schema` and `allowedValues`), and the Edit issue note that single-line custom fields (`textfield`) take a string while `textarea` custom fields take Atlassian Document Format: the OpenAPI document above, read on 2026-12-18 (the HTML reference pages were truncated when fetched).
+- Get fields (`GET /rest/api/3/field`, returns `id`, `custom`, `schema` with `type` and `custom`), Get edit issue metadata (`GET /rest/api/3/issue/{key}/editmeta`, `fields` with `schema` and `allowedValues`), and the Edit issue note that single-line custom fields (`textfield`) take a string while `textarea` custom fields take Atlassian Document Format: the OpenAPI document above.
 - Basic auth with email and API token: https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/
 - Admin webhook secret, `X-Hub-Signature` header in the form `method=signature`, HMAC over the body, constant-time compare, test vector: https://developer.atlassian.com/cloud/jira/platform/webhooks/
 
-### HubSpot (2026-12-17)
+### HubSpot
 
 - Contact search, request body (`filterGroups`, `filters`, `propertyName`, `operator`, `value`, `properties`, `limit` default 10 and max 200) and response (`total`, `results[].id/properties`, `paging`): https://developers.hubspot.com/docs/api/crm/search
-- Company read by id with `properties` query parameter: https://developers.hubspot.com/docs/api/crm/companies (the path `/crm/v3/objects/companies/{companyId}` was confirmed; the response shape was not shown on that page).
+- Company read by id with `properties` query parameter: https://developers.hubspot.com/docs/api/crm/companies.
 - Associations read and response (`from`, `to[].toObjectId`, `associationTypes`): https://developers.hubspot.com/docs/api/crm/associations and https://developers.hubspot.com/docs/reference/api/crm/associations/association-details

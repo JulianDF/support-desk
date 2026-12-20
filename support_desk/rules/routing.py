@@ -1,4 +1,4 @@
-"""Owner selection (ported from the mock's route function). Pure, no I/O."""
+"""Owner selection. Pure, no I/O."""
 
 from __future__ import annotations
 

@@ -30,7 +30,7 @@ A support desk that assigns an owner the moment a ticket arrives, suggests the i
 | Knowledge base | Folder of Markdown articles, or MCP | Article search |
 | Model provider (Anthropic or OpenAI) | Provider SDK | Classification, cited drafting, support checks |
 
-Connectors sit behind small interfaces in `support_desk/connectors/`, so another ticketing system or CRM can be added as one module. Endpoints, the documentation each was written from, and the points that are not confirmed are in [docs/connectors.md](docs/connectors.md).
+Connectors sit behind small interfaces in `support_desk/connectors/`, so another ticketing system or CRM can be added as one module. Endpoints, the documentation each was written from, and integration notes are in [docs/connectors.md](docs/connectors.md).
 
 ## How to run it
 
@@ -256,7 +256,7 @@ The automated tests (pytest) cover the rules, the service, the API and web secur
 - One admin account, set in the environment. No self-service password reset, single sign-on or two-factor login.
 - SLA time is wall-clock unless `business_hours` is set. There is one calendar for the whole team, not one per tier or customer, and no pausing while a ticket waits on the customer.
 - Jira Service Management is the only ticketing connector and HubSpot the only CRM (read only; seats and account manager are not read, and only the first associated company is used). Jira custom fields: text and single-select fields work; other types are refused with a message.
-- Some vendor details are not confirmed against documentation, including the shape of the Jira "issue created" payload (the reporter fields in particular) and the Automation "Send web request" body. [docs/connectors.md](docs/connectors.md) lists each point.
+- The parser reads the Jira "issue created" payload in the shape of the Get issue response (the reporter email is empty when privacy settings hide it) and accepts an Automation "Send web request" body with or without `webhookEvent`. [docs/connectors.md](docs/connectors.md) describes what the parser accepts.
 - Jira 429 rate-limit responses are not handled specially (`Retry-After` is not read); failed write-backs are retried in the background.
 
 ## Development

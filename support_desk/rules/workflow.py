@@ -1,4 +1,4 @@
-"""Ownership, handoff, approval and resolution rules (ported from the mock).
+"""Ownership, handoff, approval and resolution rules.
 
 Functions change the ticket in place and raise WorkflowError when a rule is broken.
 """

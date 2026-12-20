@@ -1,4 +1,4 @@
-"""The 14 checks of reference/check-workflows.cjs, ported one for one against the demo data."""
+"""The 14 workflow checks, run against the demo data."""
 
 from __future__ import annotations
 
