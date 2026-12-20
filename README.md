@@ -237,8 +237,6 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | Everything else, including the hardening changes made after those runs | Automated tests only |
 | A webhook delivered by Jira itself | Not verified (needs a public HTTPS address) |
 | The Jira custom-field path for the inquiry type | Not verified against Jira |
-| The Jira comment-list call used before retrying a note | Written from documentation, not run against Jira |
-| The batched AI support check of a whole draft | Not run against a real model |
 | The OpenAI provider, and its default model name | Not verified |
 | The MCP client against a hosted third-party MCP server | Not verified (tested against this repository's server only) |
 

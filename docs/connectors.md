@@ -4,7 +4,7 @@
 
 - Run against real systems on 2026-12-18: the Jira Service Management REST connector (assign, priority, inquiry label including replacing an old label, internal request comment) on a Jira Service Management Cloud site; the HubSpot connector (contact search, company association, company read) on a HubSpot account; and the full live-mode pipeline on localhost, with a signed webhook body built from a real issue. The model steps were run against the Anthropic API.
 - Those runs came before the hardening changes made later the same day. The changed code paths are covered by automated tests only.
-- Not verified: a webhook delivered by Jira itself (it needs a public HTTPS address), the Jira custom-field path for the inquiry type, the Jira comment-list call used before retrying a note, and the MCP client against a hosted third-party MCP server.
+- Not verified: a webhook delivered by Jira itself (it needs a public HTTPS address), the Jira custom-field path for the inquiry type, and the MCP client against a hosted third-party MCP server.
 - The automated tests run the connectors against local mock transports (`httpx.MockTransport`) and, for MCP, real in-process, stdio and streamable HTTP round trips between the client and the server in this repository.
 
 All outbound HTTP calls go through one `httpx.AsyncClient` per connector. Timeouts are per phase: connect 10 s, and read, write and pool 20 s for Jira and 15 s for HubSpot. The MCP client waits up to 30 s for a read. Failures raise `ConnectorError` (`support_desk/connectors/errors.py`) with the system name, the HTTP status and a short message; reps see only the system and status, and the message goes to the server log. Tokens are never put in messages or logs.
