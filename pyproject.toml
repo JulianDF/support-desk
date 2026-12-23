@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "AI-assisted routing and cited reply drafts for support tickets"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-Noncommercial-Fork-Attribution-1.0"
 license-files = ["LICENSE"]
 dependencies = [
   "fastapi>=0.168,<1",
