@@ -28,3 +28,6 @@ docs/inventory.md
 docs/plan.md
 docs/spec.md
 docs/red-team-*.md
+
+# Smoke runs of the evaluation (a subset of the cases, not to be quoted)
+evals/results/smoke-*
