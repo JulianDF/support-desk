@@ -881,7 +881,8 @@ class Desk:
 
         One model call for the whole draft when the model offers `check_support`,
         otherwise one `recheck` per paragraph, all bounded by SUPPORT_CHECK_TIMEOUT.
-        A failed check does not flag anything (the rule check already ran) but says so.
+        A check that fails, times out or returns the wrong number of verdicts flags every
+        paragraph: the rule check cannot judge meaning, so the rep confirms each one.
         """
         if self.model is None or not blocks:
             return
@@ -898,8 +899,10 @@ class Desk:
                 raise ModelError("The support check returned a different number of verdicts.")
         except Exception as exc:
             log.warning("AI support check failed: %s", exc)
+            why = error_category(exc)
             for b in blocks:
-                b.recheck_note = f"Automatic AI support check unavailable ({error_category(exc)})."
+                b.recheck_note = f"Automatic AI support check unavailable ({why})."
+                _flag(b, f"the AI support check did not complete ({why}), so compare this claim with its source")
             return
         for b, v in zip(blocks, verdicts, strict=False):
             b.recheck_note = ("Looks supported: " if v.supported else "May not be supported: ") + v.note
