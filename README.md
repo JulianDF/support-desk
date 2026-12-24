@@ -1,10 +1,53 @@
 # Support Desk
 
-AI-assisted routing and replies for support tickets.
+Support Desk assigns incoming Jira tickets to a rep and drafts replies with citations. The rep checks the evidence and approves an internal note before anyone responds to the customer.
 
-## Problem
+[Watch the walkthrough](https://julianfeder.me/work/novaflow-support-desk/) · [Run locally](#how-to-run-it) · [Testing](#verification-status) · [Deployment limits](#limits)
+
+[![Support Desk walkthrough preview](https://julianfeder.me/media/novaflow-walkthrough.jpg)](https://julianfeder.me/work/novaflow-support-desk/)
+
+## Business problem
 
 Support requests arrive on half a dozen channels and sit in a shared queue until someone picks one. The rep tags the ticket by hand, copies the account details across from the CRM, searches an unevenly kept knowledge base or asks colleagues, and escalates to specialists in messages nobody tracks.
+
+## Workflow and integrations
+
+```mermaid
+flowchart TD
+  A[Jira webhook] --> B[Store ticket and assign owner by rules]
+  B --> C[AI suggests inquiry type and urgency<br/>from ticket text and team config]
+  B --> D[Look up support tier in HubSpot]
+  C --> R[Routing rules re-route if nobody has acted]
+  D --> R
+  R --> E[Draft reply with citations]
+  F[Markdown or MCP knowledge base] --> E
+  E --> K[Rule-based and AI support checks]
+  K --> G{Rep checks sources}
+  G -->|Insufficient evidence| H[Write manually or hand off]
+  G -->|Approved| I[Add internal note in Jira]
+```
+
+### Key design choice
+
+Routing rules give the ticket an owner even if the model is unavailable. The rep can review a cited passage before approving the reply. Jira receives an internal note, keeping customer communication under the rep’s control.
+
+### Validation and deployment
+
+The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Apart from the model steps, the hardening changes made after that run are covered by automated tests only. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
+
+A small [evaluation](evals/README.md) runs the model steps with `claude-haiku-5-5` on synthetic tickets and claims. The first run showed that search was the weak point: it often found the right article but passed on the wrong section. The fix was then measured on 20 held-out tickets written before the change:
+
+| | Before | After |
+| --- | --- | --- |
+| Held-out tickets with a draft that cites the answer | 9 of 20 | 18 of 20 |
+| Original answerable tickets with a draft that cites the answer | 16 of 26 | 23 of 26 |
+| No draft when the knowledge base has no answer | 16 of 16 | 16 of 16 |
+
+Two runs gave the same counts each time. Known weak points are tickets in languages the articles are not written in, a few confidently misrouted tickets, and support-check flags on about a third of draft paragraphs. A coding agent wrote the tickets and the labels, so these are not accuracy figures for real customers.
+
+### My role
+
+I made all the product decisions and devised the business logic. The engineering was done with coding agents, and I tested and reviewed the result.
 
 ## What it does
 
@@ -247,8 +290,8 @@ The automated tests (pytest) cover the rules, the service, the API and web secur
 - **Single process.** The login limiter, the intake worker and the per-ticket write-back lock live in one process. Run one app process per database.
 - **No inbound sync from the ticketing system.** Replies sent and tickets closed in Jira do not flow back, and follow-up messages from the customer are not ingested. Workload therefore drifts until tickets are resolved in the app.
 - **"Trusted account" rests on the reporter email.** It can be spoofed on an email channel, and Jira Cloud often hides it under its privacy settings (the ticket then gets the default tier).
-- **The rule-based support check has known gaps.** It does not recognise numbers written as words, month names or relative dates, and a word list cannot judge meaning: a section that says "we never refund" contains "refund", so "we will refund you" citing it is not flagged by that rule. The commitment words cover English, German, Spanish and French. The AI support check and the rep are the safeguards there.
-- **Keyword search.** The folder knowledge base ranks by BM25, without embeddings.
+- **The rule-based support check has known gaps.** It does not recognise numbers written as words, month names or relative dates, it sees a reversed negation only when the wording is nearly the same as the source, and a word list cannot judge meaning: a section that says "we never refund" contains "refund", so "we will refund you" citing it is not flagged by that rule. The commitment words cover English, German, Spanish and French. The AI support check and the rep are the safeguards there.
+- **Keyword search.** The folder knowledge base ranks sections by BM25, without embeddings, and passes up to eight to the model, at most three per article. A ticket that shares no words with the articles, for example in another language, finds nothing. A production deployment will use semantic search to close this gap; it is not built or measured here.
 - **No migration tool.** Tables are created at start-up and missing columns are added then.
 - **Team file changes need a restart.**
 - One admin account, set in the environment. No self-service password reset, single sign-on or two-factor login.
