@@ -208,10 +208,10 @@ def perfect(system: str, user: str, schema: dict) -> dict:
     return {"supported": verdict(claims[0]), "note": ""}
 
 
-async def full_run(answer, cap: float = 5.0, usage=(1000, 200)) -> tuple[dict, FakeClient, Meter]:
+async def full_run(answer, cap: float = 5.0, usage=(1000, 200), held_out=False) -> tuple[dict, FakeClient, Meter]:
     client, meter = FakeClient(answer, usage), Meter(MODEL, cap)
     model = LLMModel(AnthropicProvider(MODEL, client=MeteredClient(client, meter)))
-    tickets, pairs = list(TICKETS.values()), list(PAIRS.values())
+    tickets, pairs = load_tickets(held_out), load_pairs(held_out)
     hits = await runner.retrieve(tickets)
     result = await runner.run_model_steps(model, tickets, pairs, hits, TEAM, concurrency=4)
     return result, client, meter
@@ -259,8 +259,9 @@ async def test_the_cap_stops_the_run_and_the_report_says_so():
     assert "Incomplete" in live_markdown(as_report(result, meter))
 
 
-async def test_the_filler_reaches_every_step():
-    result, _, meter = await full_run(filler)
+@pytest.mark.parametrize("held_out", [False, True])
+async def test_the_filler_reaches_every_step(held_out):
+    result, _, meter = await full_run(filler, held_out=held_out)
     assert result["errors"] == {}
     assert set(meter.summary()["steps"]) == {"classify", "draft", "check draft", "support check", "recheck"}
 
