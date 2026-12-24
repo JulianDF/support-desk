@@ -35,7 +35,15 @@ Routing rules give the ticket an owner even if the model is unavailable. The rep
 
 The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Apart from the model steps, the hardening changes made after that run are covered by automated tests only. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
 
-A small [evaluation](evals/README.md) ran the model steps twice with `claude-haiku-5-5` on 48 synthetic tickets and 48 claims. In each run all four classification fields were right on 42 tickets, and no reply was drafted for the 16 tickets the knowledge base cannot answer. The AI support check missed 1 of 32 unsupported claims in one run and none in the other; the rule-based check alone missed 24. Search is the weak point: the section with the answer reached the model for only 18 of 32 covered tickets. A coding agent wrote the tickets and the labels, so these are not accuracy figures for real customers.
+A small [evaluation](evals/README.md) runs the model steps with `claude-haiku-5-5` on synthetic tickets and claims. The first run showed that search was the weak point: it often found the right article but passed on the wrong section. The fix was then measured on 20 held-out tickets written before the change:
+
+| | Before | After |
+| --- | --- | --- |
+| Held-out tickets with a draft that cites the answer | 9 of 20 | 18 of 20 |
+| Original answerable tickets with a draft that cites the answer | 16 of 26 | 23 of 26 |
+| No draft when the knowledge base has no answer | 16 of 16 | 16 of 16 |
+
+Two runs gave the same counts each time. Known weak points are tickets in languages the articles are not written in, a few confidently misrouted tickets, and support-check flags on about a third of draft paragraphs. A coding agent wrote the tickets and the labels, so these are not accuracy figures for real customers.
 
 ### My role
 
@@ -282,8 +290,8 @@ The automated tests (pytest) cover the rules, the service, the API and web secur
 - **Single process.** The login limiter, the intake worker and the per-ticket write-back lock live in one process. Run one app process per database.
 - **No inbound sync from the ticketing system.** Replies sent and tickets closed in Jira do not flow back, and follow-up messages from the customer are not ingested. Workload therefore drifts until tickets are resolved in the app.
 - **"Trusted account" rests on the reporter email.** It can be spoofed on an email channel, and Jira Cloud often hides it under its privacy settings (the ticket then gets the default tier).
-- **The rule-based support check has known gaps.** It does not recognise numbers written as words, month names or relative dates, and a word list cannot judge meaning: a section that says "we never refund" contains "refund", so "we will refund you" citing it is not flagged by that rule. The commitment words cover English, German, Spanish and French. The AI support check and the rep are the safeguards there.
-- **Keyword search.** The folder knowledge base ranks by BM25, without embeddings.
+- **The rule-based support check has known gaps.** It does not recognise numbers written as words, month names or relative dates, it sees a reversed negation only when the wording is nearly the same as the source, and a word list cannot judge meaning: a section that says "we never refund" contains "refund", so "we will refund you" citing it is not flagged by that rule. The commitment words cover English, German, Spanish and French. The AI support check and the rep are the safeguards there.
+- **Keyword search.** The folder knowledge base ranks sections by BM25, without embeddings, and passes up to eight to the model, at most three per article. A ticket that shares no words with the articles, for example in another language, finds nothing.
 - **No migration tool.** Tables are created at start-up and missing columns are added then.
 - **Team file changes need a restart.**
 - One admin account, set in the environment. No self-service password reset, single sign-on or two-factor login.
