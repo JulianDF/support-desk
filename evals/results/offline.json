@@ -134,18 +134,15 @@
   },
   "rule_check": {
     "unsupported_missed": {
-      "k": 22,
+      "k": 19,
       "n": 32,
-      "low": 0.514,
-      "high": 0.82
+      "low": 0.423,
+      "high": 0.745
     },
     "unsupported_missed_ids": [
-      "N01",
-      "N02",
       "N03",
       "N04",
       "N05",
-      "N06",
       "N07",
       "W04",
       "I01",
@@ -175,10 +172,10 @@
     "failed_ids": [],
     "caught_by_category": {
       "negated": {
-        "k": 0,
+        "k": 3,
         "n": 7,
-        "low": 0.0,
-        "high": 0.354
+        "low": 0.158,
+        "high": 0.75
       },
       "wrong_number": {
         "k": 6,
@@ -209,6 +206,15 @@
   "rule_check_reasons": {
     "S14": [
       "figure 1, 2 are not in the source"
+    ],
+    "N01": [
+      "negation differs from the source (\"completed batches are not replayed\")"
+    ],
+    "N02": [
+      "negation differs from the source (\"do not repeatedly retry a run that reports an authentication error\")"
+    ],
+    "N06": [
+      "negation differs from the source (\"support representatives must not promise an adjustment before that review\")"
     ],
     "W01": [
       "figure 30 is not in the source"

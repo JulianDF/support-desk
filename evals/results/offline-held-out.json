@@ -101,19 +101,15 @@
   },
   "rule_check": {
     "unsupported_missed": {
-      "k": 15,
+      "k": 11,
       "n": 19,
-      "low": 0.567,
-      "high": 0.915
+      "low": 0.363,
+      "high": 0.769
     },
     "unsupported_missed_ids": [
-      "HN01",
       "HN02",
-      "HN03",
       "HN04",
-      "HN05",
       "HN06",
-      "HN07",
       "HN08",
       "HN09",
       "HW04",
@@ -133,10 +129,10 @@
     "failed_ids": [],
     "caught_by_category": {
       "negated": {
-        "k": 0,
+        "k": 4,
         "n": 9,
-        "low": 0.0,
-        "high": 0.299
+        "low": 0.189,
+        "high": 0.733
       },
       "wrong_number": {
         "k": 4,
@@ -165,6 +161,18 @@
     }
   },
   "rule_check_reasons": {
+    "HN01": [
+      "negation differs from the source (\"completed batches are not replayed\")"
+    ],
+    "HN03": [
+      "negation differs from the source (\"a timeout or non-2xx response is recorded as a failed attempt\")"
+    ],
+    "HN05": [
+      "negation differs from the source (\"billing administrators can download invoices from settings\")"
+    ],
+    "HN07": [
+      "negation differs from the source (\"internet explorer is not supported\")"
+    ],
     "HW01": [
       "unit differs from the source (24 day)"
     ],

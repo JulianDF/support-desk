@@ -11,6 +11,8 @@ What the rules catch:
   passage (10 days against 10 seconds; units: percent, currency, time spans,
   abbreviated or written out, singular or plural, in the four languages below);
 - currency symbols, codes and names the passage does not mention;
+- a clause that nearly repeats a clause of the passage but with a negation added
+  or dropped ("completed batches are replayed" against "are not replayed");
 - promise wording (refund, credit, compensate, guarantee, "we will" and a few
   more) in English, German, Spanish and French, when the passage does not use
   the same stem.
@@ -18,6 +20,9 @@ What the rules catch:
 Known limits, on purpose (they keep the check cheap and predictable):
 - numbers written as words ("ten days"), month names and relative dates
   ("tomorrow") are not recognised;
+- the negation rule needs nearly the same words in the same language: it does not
+  see a reversed meaning in other words, and it skips clauses with a condition
+  ("until", "only", "unless"), where a negation often keeps the meaning;
 - a word list cannot judge meaning: a passage that says "never promise a refund"
   contains the stem "refund", so "we will refund you" citing it is not flagged
   by the word rule (the AI support check and the rep are the safeguards there);
@@ -74,6 +79,19 @@ _TIME_UNITS = {
 }
 # Longer stems matched like the short ones, as whole words: "10 secondary keys" is not a time span.
 _WHOLE_WORD_UNITS = {"second", "sekund", "segundo", "minut", "minuto"}
+_NEGATION = re.compile(
+    r"\b(?:not|never|no|cannot|\w+n't|nicht|kein\w*|nie|niemals|nunca|jamás|ne|pas|jamais|aucun\w*)\b"
+)
+_CONDITION = re.compile(
+    r"\b(?:unless|until|only|except|without|if not|bis|nur|außer|ohne|erst|hasta|solo|sólo|salvo|sin"
+    r"|sauf|sans|seulement|jusqu\w*)\b"
+)
+_CLAUSE_END = re.compile(r"[.;:!?,](?:\s|$)|\s(?:so|but|and|because|und|aber|weil|pero|porque|mais)\s")
+_FUNCTION_WORDS = frozenset(
+    "that this with from your have been when will them they then there which what into does must should would could "
+    "also more than each just".split()
+)
+_SAME_CLAUSE = 0.6  # share of the content words two clauses must have in common to be compared
 _UNIT_AFTER = re.compile(r"(?:\s*|[-\u2010])([^\W\d_]+(?:\s[^\W\d_]+)?|%|[" + re.escape(_CURRENCY_SYMBOLS) + r"])")
 
 
@@ -170,6 +188,32 @@ def _has_stem(norm_text: str, stem: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(normalise(stem)), norm_text) is not None
 
 
+def negation_conflicts(claim: str, passage: str) -> list[str]:
+    """Passage clauses that the claim repeats almost word for word, except that one of the two is negated."""
+    source = [(c, _content(c)) for c in _clauses(passage)]
+    found: list[str] = []
+    for clause in _clauses(claim):
+        words, negated = _content(clause), bool(_NEGATION.search(clause))
+        # The most similar clause; between equals, one that agrees with the claim.
+        best = max(
+            ((len(words & w) / len(words | w), bool(_NEGATION.search(c)) == negated, c)
+             for c, w in source if len(words & w) >= 2),
+            default=None,
+        )
+        if best and best[0] >= _SAME_CLAUSE and not best[1] and not _CONDITION.search(f"{clause} {best[2]}"):
+            found.append(best[2])
+    return list(dict.fromkeys(found))
+
+
+def _clauses(text: str) -> list[str]:
+    return [c.strip() for c in _CLAUSE_END.split(normalise(text).replace("’", "'")) if c.strip()]
+
+
+def _content(clause: str) -> set[str]:
+    """The longer words without negations and function words, cut to six letters so that inflected forms match."""
+    return {w[:6] for w in _WORD.findall(_NEGATION.sub(" ", clause)) if w not in _FUNCTION_WORDS}
+
+
 def unsupported_wording(
     claim: str, passage: str, words: Sequence[str] | None = None
 ) -> list[str]:
@@ -189,6 +233,8 @@ def unsupported_wording(
     cur = sorted(currencies(claim) - currencies(passage))
     if cur:
         reasons.append("currency " + ", ".join(cur) + " is not in the source")
+    if flipped := negation_conflicts(claim, passage):
+        reasons.append("negation differs from the source (" + "; ".join(f'"{c}"' for c in flipped) + ")")
     nc, np_ = normalise(claim), normalise(passage)
     promises = [w for w in words if _has_stem(nc, w) and not _has_stem(np_, w)]
     if promises:

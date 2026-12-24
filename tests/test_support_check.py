@@ -64,6 +64,29 @@ def test_written_out_units_are_compared():
     assert unsupported_wording("You have 10 minutes.", "There is a 10-minute window.") == []
 
 
+@pytest.mark.parametrize("claim, passage", [
+    ("Old keys are accepted after the rotation.", "Old keys are not accepted after the rotation."),
+    ("Your exports won't include archived projects.", "Exports include archived projects."),
+    ("Press Rotate, so the old key stays valid.", "Press Rotate; the old key never stays valid."),
+    ("Der alte Schlüssel bleibt gültig.", "Der alte Schlüssel bleibt nicht gültig."),
+])
+def test_reversed_negation_is_flagged(claim, passage):
+    assert any("negation differs" in r for r in unsupported_wording(claim, passage))
+
+
+@pytest.mark.parametrize("claim, passage", [
+    ("Old keys aren’t accepted after the rotation.", "Old keys are not accepted after the rotation."),
+    ("The old key no longer works.", "The old key stops at once."),  # other words: left to the AI check
+    ("The invitation is not accepted yet, so it stays pending.", "The invitation stays pending until accepted."),
+    ("Only owners can delete a project.", "Administrators cannot delete a project."),
+    ("Owners can delete a project.", "Administrators cannot delete a project. Owners can delete a project."),
+    ("Nothing similar here.", "Keys do not expire."),
+    ("Keys do not expire.", ""),
+])
+def test_negation_that_keeps_the_meaning_is_not_flagged(claim, passage):
+    assert unsupported_wording(claim, passage) == []
+
+
 def test_number_formats_are_normalised():
     assert figures("1,000 and 1.000 and 007")[0] == {"1000", "7"}
     assert unsupported_wording("It costs €1,000.", "The plan costs €1000 a year.") == []
