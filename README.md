@@ -1,10 +1,39 @@
 # Support Desk
 
-AI-assisted routing and replies for support tickets.
+Support Desk assigns incoming Jira tickets to a rep and drafts replies with citations. The rep checks the evidence and approves an internal note before anyone responds to the customer.
 
-## Problem
+[Watch the walkthrough](https://julianfeder.me/work/novaflow-support-desk/) · [Run locally](#how-to-run-it) · [Testing](#verification-status) · [Deployment limits](#limits)
+
+[![Support Desk walkthrough preview](https://julianfeder.me/media/novaflow-walkthrough.jpg)](https://julianfeder.me/work/novaflow-support-desk/)
+
+## Business problem
 
 Support requests arrive on half a dozen channels and sit in a shared queue until someone picks one. The rep tags the ticket by hand, copies the account details across from the CRM, searches an unevenly kept knowledge base or asks colleagues, and escalates to specialists in messages nobody tracks.
+
+## Workflow and integrations
+
+```mermaid
+flowchart TD
+  A[Jira webhook] --> B[Store ticket and assign owner by rules]
+  B --> C[AI suggests inquiry type and urgency<br/>from ticket text and team config]
+  B --> D[Look up support tier in HubSpot]
+  C --> R[Routing rules re-route if nobody has acted]
+  D --> R
+  R --> E[Draft reply with citations]
+  F[Markdown or MCP knowledge base] --> E
+  E --> K[Rule-based and AI support checks]
+  K --> G{Rep checks sources}
+  G -->|Insufficient evidence| H[Write manually or hand off]
+  G -->|Approved| I[Add internal note in Jira]
+```
+
+### Key design choice
+
+Routing rules give the ticket an owner even if the model is unavailable. The rep can review a cited passage before approving the reply. Jira receives an internal note, keeping customer communication under the rep’s control.
+
+### Validation and deployment
+
+The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. The hardening changes made after that run are covered by automated tests only, and no accuracy evaluation of the model steps is published. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
 
 ## What it does
 
