@@ -5,11 +5,11 @@
 |  | All | English | Other languages |
 | --- | --- | --- | --- |
 | Right article ranked first | 25/32 (78%, 95% CI 61%-89%) | 18/20 (90%, 95% CI 70%-97%) | 7/12 (58%, 95% CI 32%-81%) |
-| Right article among the results | 27/32 (84%, 95% CI 68%-93%) | 20/20 (100%, 95% CI 84%-100%) | 7/12 (58%, 95% CI 32%-81%) |
+| Right article among the results | 26/32 (81%, 95% CI 65%-91%) | 19/20 (95%, 95% CI 76%-99%) | 7/12 (58%, 95% CI 32%-81%) |
 | Answering section ranked first | 17/32 (53%, 95% CI 36%-69%) | 12/20 (60%, 95% CI 39%-78%) | 5/12 (42%, 95% CI 19%-68%) |
-| Answering section reaches the drafting model | 18/32 (56%, 95% CI 39%-72%) | 13/20 (65%, 95% CI 43%-82%) | 5/12 (42%, 95% CI 19%-68%) |
+| Answering section reaches the drafting model | 26/32 (81%, 95% CI 65%-91%) | 19/20 (95%, 95% CI 76%-99%) | 7/12 (58%, 95% CI 32%-81%) |
 
-Section not found: T03 (KB-104/Before you retry), T04 (KB-218/Reconnect only when needed), T07 (KB-307/Successful delivery), T09 (KB-307/Investigating delivery failures), T11 (KB-112/Send an invitation), T16 (KB-405/Billing disputes), T17 (KB-405/Billing disputes), T34 (KB-405/Billing disputes), T35 (KB-307/Duplicate events), T39 (KB-307/Successful delivery), T40 (KB-405/Download an invoice), T42 (KB-112/Send an invitation), T44 (KB-405/Billing disputes), T48 (KB-307/Successful delivery)
+Section not found: T17 (KB-405/Billing disputes), T34 (KB-405/Billing disputes), T39 (KB-307/Successful delivery), T40 (KB-405/Download an invoice), T42 (KB-112/Send an invitation), T44 (KB-405/Billing disputes)
 
 Uncovered tickets for which the search still returned passages: 15/16 (94%, 95% CI 72%-99%)
 

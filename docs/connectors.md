@@ -106,7 +106,7 @@ Module: `support_desk/connectors/kb_folder.py`. Environment: `KB_FOLDER`, `KB_BA
 
 Every `*.md` file under the folder (recursive) is an article. Title: front matter `title:`, else the first `# ` heading, else the id. Id: front matter `id:`, else the file name without extension. Optional front matter keys: `section`, `updated`, `url`, `audience`. `audience` is `public` (the default) or `internal`; an unknown value is treated as internal and logged. The desk drafts and cites from public articles only. When two files declare the same id, the first file in path order is kept and a warning names both.
 
-Each `## ` section is a passage (text before the first `##` becomes an "Overview" passage). Ranking is BM25 (k1 1.5, b 0.75) over passages with the article title and the heading counted in, one best passage per article. A query longer than 4,000 characters is cut to its first and last 2,000. The folder is rescanned when a file is added or removed or its modification time or size changes. Loading and scoring run in a worker thread, off the event loop. No vendor documentation was needed for this connector.
+Each `## ` section is a passage (text before the first `##` becomes an "Overview" passage). Ranking is BM25 (k1 1.5, b 0.75) over passages with the article title and the heading counted in. The best passages are returned, at most three per article, so one article can give several hits. A query longer than 4,000 characters is cut to its first and last 2,000. The folder is rescanned when a file is added or removed or its modification time or size changes. Loading and scoring run in a worker thread, off the event loop. No vendor documentation was needed for this connector.
 
 ## Knowledge base, MCP
 
@@ -120,7 +120,7 @@ python -m support_desk.kb_mcp_server --folder ./articles --http --host 0.0.0.0 -
 `--folder` defaults to `KB_FOLDER`. The HTTP endpoint is `http://<host>:<port>/mcp`. The server has no authentication of its own; bind it to a private interface or put it behind a proxy that authenticates.
 
 Tools, both returning JSON text:
-- `search_articles(query: str, limit: int = 5)`: list of `{article_id, title, section, url, audience, passage, heading, text, score, article}`, where `article` is the full article. `limit` is clamped to 1 to 25.
+- `search_articles(query: str, limit: int = 5)`: the matching passages, best first (an article can appear more than once, with different passages), as a list of `{article_id, title, section, url, audience, passage, heading, text, score, article}`, where `article` is the full article. `limit` is clamped to 1 to 25.
 - `get_article(article_id: str)`: the full article (`id`, `title`, `section`, `updated`, `url`, `audience`, `passages[{heading, text}]`) or `null`.
 
 Client: `support_desk/connectors/kb_mcp.py`. Environment: `KB_BACKEND=mcp`, and `KB_MCP_URL` (streamable HTTP) or `KB_MCP_COMMAND` (a command line started as a stdio server). One session is opened per operation: a search, or one `get_article` (with stdio, one server process each). A search against this repository's server is one tool call, because each hit carries its article. For a server that returns hits without the article, the client fetches each article over the same session. A hit whose passage index is out of range, or whose passage text no longer matches the article, is dropped rather than guessed. Any MCP server offering these two tools with the same result shape works.

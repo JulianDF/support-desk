@@ -35,7 +35,7 @@ from support_desk.ai.providers import DEFAULTS, AnthropicProvider, ModelConfigEr
 from support_desk.connectors.kb_folder import FolderKnowledgeBase, cap_query
 from support_desk.models import Article, Message, Passage, SearchHit, TeamConfig, Ticket
 from support_desk.rules.support_check import unsupported_wording
-from support_desk.service import SEARCH_LIMIT, prepare_blocks
+from support_desk.service import SEARCH_FETCH, SEARCH_LIMIT, prepare_blocks
 
 ROOT = Path(__file__).parent.parent
 RESULTS = Path(__file__).parent / "results"
@@ -67,7 +67,7 @@ async def retrieve(tickets: Sequence[TicketCase]) -> dict[str, list[SearchHit]]:
         kb = FolderKnowledgeBase(tmp)
         out = {}
         for c in tickets:
-            found = await kb.search(cap_query(f"{c.subject}\n{c.body}"), limit=SEARCH_LIMIT * 2)
+            found = await kb.search(cap_query(f"{c.subject}\n{c.body}"), limit=SEARCH_FETCH)
             out[c.id] = [h for h in found if h.article.audience == "public"][:SEARCH_LIMIT]
         return out
 

@@ -7,9 +7,9 @@
 | Right article ranked first | 13/20 (65%, 95% CI 43%-82%) | 8/12 (67%, 95% CI 39%-86%) | 5/8 (62%, 95% CI 31%-86%) |
 | Right article among the results | 18/20 (90%, 95% CI 70%-97%) | 12/12 (100%, 95% CI 76%-100%) | 6/8 (75%, 95% CI 41%-93%) |
 | Answering section ranked first | 7/20 (35%, 95% CI 18%-57%) | 3/12 (25%, 95% CI 9%-53%) | 4/8 (50%, 95% CI 22%-78%) |
-| Answering section reaches the drafting model | 9/20 (45%, 95% CI 26%-66%) | 4/12 (33%, 95% CI 14%-61%) | 5/8 (62%, 95% CI 31%-86%) |
+| Answering section reaches the drafting model | 18/20 (90%, 95% CI 70%-97%) | 12/12 (100%, 95% CI 76%-100%) | 6/8 (75%, 95% CI 41%-93%) |
 
-Section not found: HT01 (KB-104/Retrying safely), HT02 (KB-104/When to involve support), HT03 (KB-104/Before you retry), HT04 (KB-218/Reconnect only when needed), HT08 (KB-307/Duplicate events), HT09 (KB-307/Investigating delivery failures), HT10 (KB-112/Send an invitation), HT11 (KB-112/Invitation delivery), HT14 (KB-112/Send an invitation), HT17 (KB-104/Retrying safely), HT19 (KB-405/Download an invoice)
+Section not found: HT17 (KB-104/Retrying safely), HT19 (KB-405/Download an invoice)
 
 Uncovered tickets for which the search still returned passages: no cases
 

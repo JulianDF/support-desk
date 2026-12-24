@@ -3,7 +3,8 @@
 Each file is an article. The title comes from the YAML front matter key `title`
 or, failing that, the first `#` heading. The id comes from the front matter key
 `id` or the file name stem. Each `##` section is a passage. Ranking is BM25,
-written by hand, and a hit is the best passage of an article.
+written by hand, over passages: one article can give several hits, at most
+MAX_PER_ARTICLE, so that a long article does not crowd out the others.
 
 Front matter `audience: internal` marks an article for staff only: it stays
 searchable here, but the support desk never sends it to the drafting model or
@@ -31,7 +32,7 @@ log = logging.getLogger(__name__)
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
 _K1 = 1.5
 _B = 0.75
-
+MAX_PER_ARTICLE = 3
 
 MAX_QUERY_CHARS = 4000
 
@@ -183,7 +184,7 @@ class FolderKnowledgeBase:
         n = len(self._docs)
         if not terms or n == 0 or limit <= 0:
             return []
-        best: dict[str, tuple[float, int]] = {}
+        scored: list[tuple[float, str, int]] = []
         for art_id, idx, tf, length in self._docs:
             score = 0.0
             for t in terms:
@@ -193,13 +194,18 @@ class FolderKnowledgeBase:
                 df = self._df.get(t, 0)
                 idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
                 score += idf * f * (_K1 + 1) / (f + _K1 * (1 - _B + _B * length / (self._avg_len or 1)))
-            if score > 0 and (art_id not in best or score > best[art_id][0]):
-                best[art_id] = (score, idx)
-        ranked = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))[:limit]
-        return [
-            SearchHit(article=self._articles[a], passage=idx, score=round(score, 6))
-            for a, (score, idx) in ranked
-        ]
+            if score > 0:
+                scored.append((score, art_id, idx))
+        scored.sort(key=lambda s: (-s[0], s[1], s[2]))
+        hits: list[SearchHit] = []
+        taken: dict[str, int] = {}
+        for score, art_id, idx in scored:
+            if len(hits) == limit:
+                break
+            if taken.get(art_id, 0) < MAX_PER_ARTICLE:
+                taken[art_id] = taken.get(art_id, 0) + 1
+                hits.append(SearchHit(article=self._articles[art_id], passage=idx, score=round(score, 6)))
+        return hits
 
     async def get_article(self, article_id: str) -> Article | None:
         return await asyncio.to_thread(self._get_article, article_id)

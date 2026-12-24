@@ -20,10 +20,10 @@
         "high": 0.567
       },
       "section_found": {
-        "k": 9,
+        "k": 18,
         "n": 20,
-        "low": 0.258,
-        "high": 0.658
+        "low": 0.699,
+        "high": 0.972
       }
     },
     "english": {
@@ -46,10 +46,10 @@
         "high": 0.532
       },
       "section_found": {
-        "k": 4,
+        "k": 12,
         "n": 12,
-        "low": 0.138,
-        "high": 0.609
+        "low": 0.757,
+        "high": 1.0
       }
     },
     "other_languages": {
@@ -72,117 +72,13 @@
         "high": 0.785
       },
       "section_found": {
-        "k": 5,
+        "k": 6,
         "n": 8,
-        "low": 0.306,
-        "high": 0.863
+        "low": 0.409,
+        "high": 0.929
       }
     },
     "section_missed": {
-      "HT01": {
-        "expected": [
-          "KB-104/Retrying safely"
-        ],
-        "found": [
-          "KB-218/Timeout versus authentication",
-          "KB-104/When to involve support",
-          "KB-112/Choosing a role",
-          "KB-307/Investigating delivery failures"
-        ]
-      },
-      "HT02": {
-        "expected": [
-          "KB-104/When to involve support"
-        ],
-        "found": [
-          "KB-104/Before you retry",
-          "KB-405/Download an invoice",
-          "KB-218/Check connection status",
-          "KB-112/Invitation delivery",
-          "KB-307/Investigating delivery failures"
-        ]
-      },
-      "HT03": {
-        "expected": [
-          "KB-104/Before you retry"
-        ],
-        "found": [
-          "KB-104/When to involve support",
-          "KB-218/Reconnect only when needed",
-          "KB-112/Choosing a role",
-          "KB-307/Investigating delivery failures",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "HT04": {
-        "expected": [
-          "KB-218/Reconnect only when needed"
-        ],
-        "found": [
-          "KB-218/Timeout versus authentication",
-          "KB-104/When to involve support",
-          "KB-307/Duplicate events",
-          "KB-112/Choosing a role",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "HT08": {
-        "expected": [
-          "KB-307/Duplicate events"
-        ],
-        "found": [
-          "KB-307/Investigating delivery failures",
-          "KB-218/Timeout versus authentication",
-          "KB-112/Choosing a role",
-          "KB-104/Retrying safely",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "HT09": {
-        "expected": [
-          "KB-307/Investigating delivery failures"
-        ],
-        "found": [
-          "KB-307/Duplicate events",
-          "KB-104/Before you retry",
-          "KB-112/Invitation delivery",
-          "KB-405/Download an invoice",
-          "KB-218/Check connection status"
-        ]
-      },
-      "HT10": {
-        "expected": [
-          "KB-112/Send an invitation"
-        ],
-        "found": [
-          "KB-104/Retrying safely",
-          "KB-218/Timeout versus authentication",
-          "KB-307/Investigating delivery failures",
-          "KB-112/Choosing a role",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "HT11": {
-        "expected": [
-          "KB-112/Invitation delivery"
-        ],
-        "found": [
-          "KB-218/Timeout versus authentication",
-          "KB-307/Successful delivery",
-          "KB-112/Send an invitation",
-          "KB-104/Before you retry",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "HT14": {
-        "expected": [
-          "KB-112/Send an invitation"
-        ],
-        "found": [
-          "KB-112/Choosing a role",
-          "KB-218/Reconnect only when needed"
-        ]
-      },
       "HT17": {
         "expected": [
           "KB-104/Retrying safely"

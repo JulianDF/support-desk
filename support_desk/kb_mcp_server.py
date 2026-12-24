@@ -4,7 +4,8 @@
     python -m support_desk.kb_mcp_server --http --host 0.0.0.0 --port 8765
 
 Tools:
-  search_articles(query, limit=5)  -> JSON list of hits; each also carries the full `article`
+  search_articles(query, limit=5)  -> JSON list of matching passages, best first (an article can appear
+                                      more than once); each also carries the full `article`
   get_article(article_id)          -> JSON article, or null when unknown
 
 Both carry each article's `audience` ("public" or "internal"); the support desk
@@ -33,7 +34,8 @@ def create_server(kb: FolderKnowledgeBase) -> MCPServer:
 
     @server.tool()
     async def search_articles(query: str, limit: int = 5) -> str:
-        """Search articles. Returns a JSON list with one hit per article (its best passage and the article itself)."""
+        """Search articles. Returns a JSON list of matching passages, best first, each with its whole article.
+        An article can appear more than once, with different passages."""
         limit = max(1, min(int(limit), 25))
         hits = await kb.search(query, limit)
         out = []
