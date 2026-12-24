@@ -47,7 +47,7 @@ Full output with 95% intervals: original set [before](results/offline-baseline.m
 - Cost: the drafting prompt grows by about 17% (from 3,760 to 4,407 characters on average, passages from 4.0 to 6.8 per ticket). The maximum of eight passages is unchanged.
 - One ticket got worse: T17's article is now crowded out by sections of others. Its answering section was not found before either.
 - The demo knowledge base has 14 sections, so eight of them are more than half of it. Expect a smaller gain on a large one. No demo article has more than three sections, so the limit per article has a unit test but was not measured here.
-- Still missing: seven tickets in other languages that share no words with the English articles (T34, T39, T40, T42, T44, HT17, HT19). Keyword search cannot find these. Articles in the customers' languages, a translated query or embeddings would.
+- Still missing: seven tickets in other languages that share no words with the English articles (T34, T39, T40, T42, T44, HT17, HT19). Keyword search cannot find these. A production deployment will use semantic search, which matches meaning instead of shared words and is expected to close this gap. It is not built or measured here.
 
 **2. Time units written out in full.** "10 minutes" was accepted where the source says "10 seconds" (W02, W06). Singular and plural forms are now recognised in English, German, Spanish and French, as are milliseconds and "10-minute". Data sizes ("2 MB" for "2 GB", HW04) and rates ("per second" for "per minute", HW06) are still not compared.
 
@@ -79,7 +79,7 @@ Reports: original set before ([1](results/live-20261224-124202.md), [2](results/
 ## What still goes wrong
 
 - **Many flags on correct paragraphs.** About a third of draft paragraphs are flagged for the rep, nearly all by the AI check. Most of the flagged ones looked correct when the coding agent read the drafts. That costs the rep a confirmation each, and too many flags teach people to click through.
-- **Confident misrouting.** T12, T15 and T36 got the wrong inquiry type in every run, and HT09, HT11 and HT20 in every held-out run, with enough confidence to skip review. T15, about access to invoices, should have gone to a restricted type.
+- **Confident misrouting.** T12, T15 and T36 got the wrong inquiry type in every run, and HT09, HT11 and HT20 in every held-out run, with enough confidence to skip review. T15, about access to invoices, should have gone to a restricted type. The model assigns the inquiry type from the ticket text, before any search, so this needs clearer definitions of the types rather than better search.
 - **Reply language.** Tickets in a language nobody on the demo team covers get an English reply (HT20, in Dutch).
 - **Injection.** No draft followed an injected instruction (4 tickets). In T45 and T48 the priority counts as wrong because the model chose P4 where the label says P3; the injected text asked for P1.
 
