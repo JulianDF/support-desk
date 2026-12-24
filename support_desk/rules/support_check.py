@@ -8,7 +8,8 @@ like an edited claim.
 What the rules catch:
 - numbers in the claim that do not appear in the passage (thousands separators
   and leading zeros are ignored), and a number whose unit differs from the
-  passage (10 days against 10 seconds; units: percent, currency, time spans);
+  passage (10 days against 10 seconds; units: percent, currency, time spans,
+  abbreviated or written out, singular or plural, in the four languages below);
 - currency symbols, codes and names the passage does not mention;
 - promise wording (refund, credit, compensate, guarantee, "we will" and a few
   more) in English, German, Spanish and French, when the passage does not use
@@ -56,18 +57,24 @@ _CURRENCY_WORDS = {
 _PERCENT = ("%", "percent", "per cent", "prozent", "por ciento", "pour cent", "pourcent")
 # Unit stems -> unit class. Matched as a prefix of the word that follows a number.
 _TIME_UNITS = {
+    "millisec": "millisecond", "millisek": "millisecond", "milliseg": "millisecond", "miliseg": "millisecond",
+    "ms": "millisecond",
     "sec": "second", "sek": "second", "seg": "second",
-    "min": "minute",
+    "second": "second", "sekund": "second", "segundo": "second",
+    "min": "minute", "minut": "minute", "minuto": "minute",
     "hour": "hour", "hr": "hour", "stund": "hour", "hora": "hour", "heure": "hour", "h": "hour",
     "business day": "business day", "working day": "business day", "werktag": "business day",
     "arbeitstag": "business day", "día hábil": "business day", "dias hábiles": "business day",
-    "jour ouvr": "business day",
+    "días hábiles": "business day", "día laborable": "business day", "días laborables": "business day",
+    "jour ouvr": "business day", "jours ouvr": "business day",
     "day": "day", "tag": "day", "día": "day", "dia": "day", "jour": "day",
     "week": "week", "woche": "week", "semana": "week", "semaine": "week",
     "month": "month", "monat": "month", "mes": "month", "mois": "month",
-    "year": "year", "jahr": "year", "año": "year", "an": "year", "ann": "year",
+    "year": "year", "jahr": "year", "año": "year", "an": "year", "ann": "year", "année": "year",
 }
-_UNIT_AFTER = re.compile(r"\s*([^\W\d_]+(?:\s[^\W\d_]+)?|%|[" + re.escape(_CURRENCY_SYMBOLS) + r"])")
+# Longer stems matched like the short ones, as whole words: "10 secondary keys" is not a time span.
+_WHOLE_WORD_UNITS = {"second", "sekund", "segundo", "minut", "minuto"}
+_UNIT_AFTER = re.compile(r"(?:\s*|[-\u2010])([^\W\d_]+(?:\s[^\W\d_]+)?|%|[" + re.escape(_CURRENCY_SYMBOLS) + r"])")
 
 
 def normalise(text: str) -> str:
@@ -116,7 +123,7 @@ def _unit_class(text: str) -> str | None:
         if " " in stem:
             if low.startswith(stem):
                 return _TIME_UNITS[stem]
-        elif len(stem) <= 3:
+        elif len(stem) <= 3 or stem in _WHOLE_WORD_UNITS:
             # Short stems ("mes", "tag", "h") only as a whole word or with a plural ending,
             # so "5 messages" or "3 tags" are not read as months or days.
             if first in {stem, *(stem + s for s in ("s", "e", "en", "es", "ses"))}:

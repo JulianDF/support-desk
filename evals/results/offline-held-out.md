@@ -17,14 +17,14 @@ Uncovered tickets for which the search still returned passages: no cases
 
 | Check | **Unsupported claims missed** | Supported claims flagged |
 | --- | --- | --- |
-| Rules | 16/19 (84%, 95% CI 62%-94%) | 0/16 (0%, 95% CI 0%-19%) |
+| Rules | 15/19 (79%, 95% CI 57%-92%) | 0/16 (0%, 95% CI 0%-19%) |
 
 | Unsupported claims caught | Rules |
 | --- | --- |
 | negated | 0/9 (0%, 95% CI 0%-30%) |
-| wrong number | 3/6 (50%, 95% CI 19%-81%) |
+| wrong number | 4/6 (67%, 95% CI 30%-90%) |
 | invented | 0/1 (0%, 95% CI 0%-79%) |
 | unrelated | 0/1 (0%, 95% CI 0%-79%) |
 | commitment | 0/2 (0%, 95% CI 0%-66%) |
 
-Missed: HN01, HN02, HN03, HN04, HN05, HN06, HN07, HN08, HN09, HW04, HW05, HW06, HI01, HU01, HC01, HC02. Supported but flagged: none.
+Missed: HN01, HN02, HN03, HN04, HN05, HN06, HN07, HN08, HN09, HW04, HW06, HI01, HU01, HC01, HC02. Supported but flagged: none.

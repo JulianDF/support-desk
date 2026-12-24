@@ -101,10 +101,10 @@
   },
   "rule_check": {
     "unsupported_missed": {
-      "k": 16,
+      "k": 15,
       "n": 19,
-      "low": 0.624,
-      "high": 0.945
+      "low": 0.567,
+      "high": 0.915
     },
     "unsupported_missed_ids": [
       "HN01",
@@ -117,7 +117,6 @@
       "HN08",
       "HN09",
       "HW04",
-      "HW05",
       "HW06",
       "HI01",
       "HU01",
@@ -140,10 +139,10 @@
         "high": 0.299
       },
       "wrong_number": {
-        "k": 3,
+        "k": 4,
         "n": 6,
-        "low": 0.188,
-        "high": 0.812
+        "low": 0.3,
+        "high": 0.903
       },
       "invented": {
         "k": 0,
@@ -174,6 +173,9 @@
     ],
     "HW03": [
       "unit differs from the source (30 hour)"
+    ],
+    "HW05": [
+      "unit differs from the source (10 millisecond)"
     ]
   }
 }

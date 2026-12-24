@@ -134,10 +134,10 @@
   },
   "rule_check": {
     "unsupported_missed": {
-      "k": 24,
+      "k": 22,
       "n": 32,
-      "low": 0.579,
-      "high": 0.867
+      "low": 0.514,
+      "high": 0.82
     },
     "unsupported_missed_ids": [
       "N01",
@@ -147,9 +147,7 @@
       "N05",
       "N06",
       "N07",
-      "W02",
       "W04",
-      "W06",
       "I01",
       "I02",
       "I03",
@@ -183,10 +181,10 @@
         "high": 0.354
       },
       "wrong_number": {
-        "k": 4,
+        "k": 6,
         "n": 7,
-        "low": 0.25,
-        "high": 0.842
+        "low": 0.487,
+        "high": 0.974
       },
       "invented": {
         "k": 0,
@@ -215,11 +213,17 @@
     "W01": [
       "figure 30 is not in the source"
     ],
+    "W02": [
+      "unit differs from the source (10 minute)"
+    ],
     "W03": [
       "figure 3 is not in the source"
     ],
     "W05": [
       "figure 3 is not in the source"
+    ],
+    "W06": [
+      "unit differs from the source (10 minute)"
     ],
     "W07": [
       "figure 20 is not in the source"
