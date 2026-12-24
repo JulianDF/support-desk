@@ -33,7 +33,9 @@ Routing rules give the ticket an owner even if the model is unavailable. The rep
 
 ### Validation and deployment
 
-The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. The hardening changes made after that run are covered by automated tests only, and no accuracy evaluation of the model steps is published. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
+The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Apart from the model steps, the hardening changes made after that run are covered by automated tests only. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
+
+A small [evaluation](evals/README.md) ran the model steps twice with `claude-haiku-5-5` on 48 synthetic tickets and 48 claims. In each run all four classification fields were right on 42 tickets, and no reply was drafted for the 16 tickets the knowledge base cannot answer. The AI support check missed 1 of 32 unsupported claims in one run and none in the other; the rule-based check alone missed 24. Search is the weak point: the section with the answer reached the model for only 18 of 32 covered tickets. A coding agent wrote the tickets and the labels, so these are not accuracy figures for real customers.
 
 ### My role
 
