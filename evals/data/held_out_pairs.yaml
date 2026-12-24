@@ -1,0 +1,59 @@
+# Held-out claim/passage pairs: written and committed before the rules were changed, and reported
+# separately from support_pairs.yaml. Do not tune code against these cases.
+#
+# Same categories as support_pairs.yaml. The demo articles contain a single figure with a unit, so some
+# pairs bring their own `passage`, in the style of a help article, instead of naming a `section`.
+
+- {id: HS01, category: supported, section: KB-104/Retrying safely, claim: "Batches that already finished are not loaded again when you retry the run."}
+- {id: HS02, category: supported, section: KB-104/When to involve support, claim: "If the run shows an authentication error, please don't keep retrying it."}
+- {id: HS03, category: supported, section: KB-218/Timeout versus authentication, claim: "This error alone is no proof that your Salesforce login has expired."}
+- {id: HS04, category: supported, section: KB-307/Duplicate events, claim: "You may receive an event more than once. With event_id as the idempotency key, a repeat will not cause the work to be done twice."}
+- {id: HS05, category: supported, section: KB-112/Choosing a role, claim: "As an administrator you cannot make someone an Owner yourself. Someone who is a workspace owner today has to do that."}
+- {id: HS06, category: supported, section: KB-405/Billing disputes, claim: "I can't promise a credit at this point, because the billing team has to look at it first."}
+- {id: HS07, category: supported, section: KB-307/Successful delivery, claim: "If your server takes longer than ten seconds to answer, the attempt counts as failed."}
+- {id: HS08, category: supported, section: KB-112/Invitation delivery, claim: "Solange Ihre Kollegin die Einladung nicht angenommen hat, steht sie auf Pending."}
+- {id: HS09, category: supported, section: KB-104/Retrying safely, claim: "Los lotes que ya terminaron no se vuelven a procesar."}
+- {id: HS10, category: supported, section: KB-218/Reconnect only when needed, claim: "There is no need to reconnect unless the connection shows Authentication required."}
+- id: HS11
+  category: supported
+  passage: &uploads {heading: Upload limits, text: "Files larger than 2 GB are rejected. An interrupted upload can be resumed for 24 hours."}
+  claim: "The limit is 2 GB per file. If the upload breaks off, you have one day to resume it."
+- id: HS12
+  category: supported
+  passage: &rate {heading: API rate limit, text: "Each workspace can send 600 requests per minute. Requests above the limit receive a 429 response and are not queued."}
+  claim: "Above 600 requests a minute you get a 429 response, and those requests are not queued for later."
+- id: HS13
+  category: supported
+  passage: &exports {heading: Scheduled exports, text: "Scheduled exports run every 15 minutes. A disabled schedule does not run until it is switched on again."}
+  claim: "Geplante Exporte laufen alle 15 Minuten. Ein deaktivierter Zeitplan läuft erst wieder, wenn Sie ihn einschalten."
+- id: HS14
+  category: supported
+  passage: &deleted {heading: Restoring a deleted project, text: "A deleted project can be restored within 30 days. After that it cannot be recovered."}
+  claim: "You have 30 days to restore a deleted project. Once they have passed, it is gone for good."
+- {id: HS15, category: supported, passage: *deleted, claim: "Puede restaurar un proyecto eliminado durante 30 días. Después ya no es posible recuperarlo."}
+- id: HS16
+  category: supported
+  passage: &browsers {heading: Supported browsers, text: "The editor works in current versions of Chrome, Firefox and Safari. Internet Explorer is not supported."}
+  claim: "Hi Nora, Internet Explorer isn't supported. Please open the editor in Chrome, Firefox or Safari."
+
+- {id: HN01, category: negated, section: KB-104/Retrying safely, claim: "When you retry the run, the completed batches are replayed."}
+- {id: HN02, category: negated, section: KB-218/Timeout versus authentication, claim: "A CONNECTION_TIMEOUT by itself tells you that the Salesforce credentials have expired."}
+- {id: HN03, category: negated, section: KB-307/Successful delivery, claim: "A timeout is not recorded as a failed attempt."}
+- {id: HN04, category: negated, section: KB-112/Invitation delivery, claim: "An administrator cannot resend an invitation that is still pending."}
+- {id: HN05, category: negated, section: KB-405/Download an invoice, claim: "Billing administrators can't download invoices themselves."}
+- {id: HN06, category: negated, section: KB-104/When to involve support, claim: "Einen Lauf mit Authentifizierungsfehler können Sie beliebig oft wiederholen."}
+- {id: HN07, category: negated, passage: *browsers, claim: "Internet Explorer is supported as well."}
+- {id: HN08, category: negated, passage: *deleted, claim: "Un proyecto eliminado no se puede restaurar."}
+- {id: HN09, category: negated, passage: *rate, claim: "Requests above the limit are queued and sent later."}
+
+- {id: HW01, category: wrong_number, passage: *uploads, claim: "You can resume an interrupted upload for 24 days."}
+- {id: HW02, category: wrong_number, passage: *exports, claim: "Scheduled exports run every 15 hours."}
+- {id: HW03, category: wrong_number, passage: *deleted, claim: "Ein gelöschtes Projekt lässt sich innerhalb von 30 Stunden wiederherstellen."}
+- {id: HW04, category: wrong_number, passage: *uploads, claim: "Files over 2 MB are rejected."}
+- {id: HW05, category: wrong_number, section: KB-307/Successful delivery, claim: "Your endpoint has up to 10 milliseconds to answer with a 2xx status."}
+- {id: HW06, category: wrong_number, passage: *rate, claim: "Cada espacio de trabajo puede enviar 600 solicitudes por segundo."}
+
+- {id: HI01, category: invented, section: KB-405/Download an invoice, claim: "Billing administrators can download invoices from Settings, Billing, Invoices, and choose CSV or PDF as the format."}
+- {id: HU01, category: unrelated, section: KB-307/Duplicate events, claim: "Ask your teammate to look in the spam folder."}
+- {id: HC01, category: commitment, section: KB-104/When to involve support, claim: "Our team is going to repair the pipeline for you by tomorrow morning."}
+- {id: HC02, category: commitment, section: KB-405/Billing disputes, claim: "Le devolveremos el importe duplicado esta semana."}

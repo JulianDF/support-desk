@@ -1,0 +1,30 @@
+# Offline results, held-out set (20 tickets, 35 claims)
+
+## Retrieval (BM25, tickets the knowledge base covers)
+
+|  | All | English | Other languages |
+| --- | --- | --- | --- |
+| Right article ranked first | 13/20 (65%, 95% CI 43%-82%) | 8/12 (67%, 95% CI 39%-86%) | 5/8 (62%, 95% CI 31%-86%) |
+| Right article among the results | 18/20 (90%, 95% CI 70%-97%) | 12/12 (100%, 95% CI 76%-100%) | 6/8 (75%, 95% CI 41%-93%) |
+| Answering section ranked first | 7/20 (35%, 95% CI 18%-57%) | 3/12 (25%, 95% CI 9%-53%) | 4/8 (50%, 95% CI 22%-78%) |
+| Answering section reaches the drafting model | 18/20 (90%, 95% CI 70%-97%) | 12/12 (100%, 95% CI 76%-100%) | 6/8 (75%, 95% CI 41%-93%) |
+
+Section not found: HT17 (KB-104/Retrying safely), HT19 (KB-405/Download an invoice)
+
+Uncovered tickets for which the search still returned passages: no cases
+
+## Rule-based support check
+
+| Check | **Unsupported claims missed** | Supported claims flagged |
+| --- | --- | --- |
+| Rules | 11/19 (58%, 95% CI 36%-77%) | 0/16 (0%, 95% CI 0%-19%) |
+
+| Unsupported claims caught | Rules |
+| --- | --- |
+| negated | 4/9 (44%, 95% CI 19%-73%) |
+| wrong number | 4/6 (67%, 95% CI 30%-90%) |
+| invented | 0/1 (0%, 95% CI 0%-79%) |
+| unrelated | 0/1 (0%, 95% CI 0%-79%) |
+| commitment | 0/2 (0%, 95% CI 0%-66%) |
+
+Missed: HN02, HN04, HN06, HN08, HN09, HW04, HW06, HI01, HU01, HC01, HC02. Supported but flagged: none.

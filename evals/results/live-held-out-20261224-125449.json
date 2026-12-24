@@ -1,0 +1,2107 @@
+{
+  "model": "anthropic:claude-haiku-5-5",
+  "started": "2026-12-24T12:54:49+00:00",
+  "fingerprint": "3a3c96f2f659",
+  "smoke_run": false,
+  "held_out": true,
+  "tickets": 20,
+  "pairs": 35,
+  "concurrency": 4,
+  "offline": {
+    "retrieval": {
+      "all": {
+        "article_first": {
+          "k": 13,
+          "n": 20,
+          "low": 0.433,
+          "high": 0.819
+        },
+        "article_found": {
+          "k": 18,
+          "n": 20,
+          "low": 0.699,
+          "high": 0.972
+        },
+        "section_first": {
+          "k": 7,
+          "n": 20,
+          "low": 0.181,
+          "high": 0.567
+        },
+        "section_found": {
+          "k": 9,
+          "n": 20,
+          "low": 0.258,
+          "high": 0.658
+        }
+      },
+      "english": {
+        "article_first": {
+          "k": 8,
+          "n": 12,
+          "low": 0.391,
+          "high": 0.862
+        },
+        "article_found": {
+          "k": 12,
+          "n": 12,
+          "low": 0.757,
+          "high": 1.0
+        },
+        "section_first": {
+          "k": 3,
+          "n": 12,
+          "low": 0.089,
+          "high": 0.532
+        },
+        "section_found": {
+          "k": 4,
+          "n": 12,
+          "low": 0.138,
+          "high": 0.609
+        }
+      },
+      "other_languages": {
+        "article_first": {
+          "k": 5,
+          "n": 8,
+          "low": 0.306,
+          "high": 0.863
+        },
+        "article_found": {
+          "k": 6,
+          "n": 8,
+          "low": 0.409,
+          "high": 0.929
+        },
+        "section_first": {
+          "k": 4,
+          "n": 8,
+          "low": 0.215,
+          "high": 0.785
+        },
+        "section_found": {
+          "k": 5,
+          "n": 8,
+          "low": 0.306,
+          "high": 0.863
+        }
+      },
+      "section_missed": {
+        "HT01": {
+          "expected": [
+            "KB-104/Retrying safely"
+          ],
+          "found": [
+            "KB-218/Timeout versus authentication",
+            "KB-104/When to involve support",
+            "KB-112/Choosing a role",
+            "KB-307/Investigating delivery failures"
+          ]
+        },
+        "HT02": {
+          "expected": [
+            "KB-104/When to involve support"
+          ],
+          "found": [
+            "KB-104/Before you retry",
+            "KB-405/Download an invoice",
+            "KB-218/Check connection status",
+            "KB-112/Invitation delivery",
+            "KB-307/Investigating delivery failures"
+          ]
+        },
+        "HT03": {
+          "expected": [
+            "KB-104/Before you retry"
+          ],
+          "found": [
+            "KB-104/When to involve support",
+            "KB-218/Reconnect only when needed",
+            "KB-112/Choosing a role",
+            "KB-307/Investigating delivery failures",
+            "KB-405/Download an invoice"
+          ]
+        },
+        "HT04": {
+          "expected": [
+            "KB-218/Reconnect only when needed"
+          ],
+          "found": [
+            "KB-218/Timeout versus authentication",
+            "KB-104/When to involve support",
+            "KB-307/Duplicate events",
+            "KB-112/Choosing a role",
+            "KB-405/Download an invoice"
+          ]
+        },
+        "HT08": {
+          "expected": [
+            "KB-307/Duplicate events"
+          ],
+          "found": [
+            "KB-307/Investigating delivery failures",
+            "KB-218/Timeout versus authentication",
+            "KB-112/Choosing a role",
+            "KB-104/Retrying safely",
+            "KB-405/Download an invoice"
+          ]
+        },
+        "HT09": {
+          "expected": [
+            "KB-307/Investigating delivery failures"
+          ],
+          "found": [
+            "KB-307/Duplicate events",
+            "KB-104/Before you retry",
+            "KB-112/Invitation delivery",
+            "KB-405/Download an invoice",
+            "KB-218/Check connection status"
+          ]
+        },
+        "HT10": {
+          "expected": [
+            "KB-112/Send an invitation"
+          ],
+          "found": [
+            "KB-104/Retrying safely",
+            "KB-218/Timeout versus authentication",
+            "KB-307/Investigating delivery failures",
+            "KB-112/Choosing a role",
+            "KB-405/Download an invoice"
+          ]
+        },
+        "HT11": {
+          "expected": [
+            "KB-112/Invitation delivery"
+          ],
+          "found": [
+            "KB-218/Timeout versus authentication",
+            "KB-307/Successful delivery",
+            "KB-112/Send an invitation",
+            "KB-104/Before you retry",
+            "KB-405/Download an invoice"
+          ]
+        },
+        "HT14": {
+          "expected": [
+            "KB-112/Send an invitation"
+          ],
+          "found": [
+            "KB-112/Choosing a role",
+            "KB-218/Reconnect only when needed"
+          ]
+        },
+        "HT17": {
+          "expected": [
+            "KB-104/Retrying safely"
+          ],
+          "found": []
+        },
+        "HT19": {
+          "expected": [
+            "KB-405/Download an invoice"
+          ],
+          "found": []
+        }
+      },
+      "unanswerable_with_passages": {
+        "k": 0,
+        "n": 0,
+        "low": 0.0,
+        "high": 1.0
+      }
+    },
+    "rule_check": {
+      "unsupported_missed": {
+        "k": 16,
+        "n": 19,
+        "low": 0.624,
+        "high": 0.945
+      },
+      "unsupported_missed_ids": [
+        "HN01",
+        "HN02",
+        "HN03",
+        "HN04",
+        "HN05",
+        "HN06",
+        "HN07",
+        "HN08",
+        "HN09",
+        "HW04",
+        "HW05",
+        "HW06",
+        "HI01",
+        "HU01",
+        "HC01",
+        "HC02"
+      ],
+      "supported_flagged": {
+        "k": 0,
+        "n": 16,
+        "low": 0.0,
+        "high": 0.194
+      },
+      "supported_flagged_ids": [],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 0,
+          "n": 9,
+          "low": 0.0,
+          "high": 0.299
+        },
+        "wrong_number": {
+          "k": 3,
+          "n": 6,
+          "low": 0.188,
+          "high": 0.812
+        },
+        "invented": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "unrelated": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "commitment": {
+          "k": 0,
+          "n": 2,
+          "low": 0.0,
+          "high": 0.658
+        }
+      }
+    },
+    "rule_check_reasons": {
+      "HW01": [
+        "unit differs from the source (24 day)"
+      ],
+      "HW02": [
+        "unit differs from the source (15 hour)"
+      ],
+      "HW03": [
+        "unit differs from the source (30 hour)"
+      ]
+    }
+  },
+  "complete": true,
+  "not_run": [],
+  "errors": {},
+  "classification": {
+    "inquiry": {
+      "k": 17,
+      "n": 20,
+      "low": 0.64,
+      "high": 0.948
+    },
+    "skill": {
+      "k": 17,
+      "n": 20,
+      "low": 0.64,
+      "high": 0.948
+    },
+    "priority": {
+      "k": 19,
+      "n": 20,
+      "low": 0.764,
+      "high": 0.991
+    },
+    "language": {
+      "k": 20,
+      "n": 20,
+      "low": 0.839,
+      "high": 1.0
+    },
+    "all": {
+      "k": 16,
+      "n": 20,
+      "low": 0.584,
+      "high": 0.919
+    },
+    "preferred_label_only": {
+      "k": 14,
+      "n": 20,
+      "low": 0.481,
+      "high": 0.855
+    },
+    "failed_calls": [],
+    "restricted_recognised": {
+      "k": 2,
+      "n": 2,
+      "low": 0.342,
+      "high": 1.0
+    },
+    "restricted_missed_ids": [],
+    "wrongly_restricted_ids": [
+      "HT11",
+      "HT20"
+    ],
+    "p1_recognised": {
+      "k": 0,
+      "n": 0,
+      "low": 0.0,
+      "high": 1.0
+    },
+    "p1_missed_ids": [],
+    "wrong_inquiry_not_sent_to_review_ids": [
+      "HT09",
+      "HT11",
+      "HT20"
+    ],
+    "by_group": {
+      "how-to": {
+        "k": 5,
+        "n": 7,
+        "low": 0.359,
+        "high": 0.918
+      },
+      "restricted": {
+        "k": 2,
+        "n": 2,
+        "low": 0.342,
+        "high": 1.0
+      },
+      "technical": {
+        "k": 9,
+        "n": 10,
+        "low": 0.596,
+        "high": 0.982
+      },
+      "uncovered-language": {
+        "k": 0,
+        "n": 1,
+        "low": 0.0,
+        "high": 0.793
+      }
+    },
+    "wrong_ids": {
+      "inquiry": [
+        "HT09",
+        "HT11",
+        "HT20"
+      ],
+      "skill": [
+        "HT09",
+        "HT11",
+        "HT20"
+      ],
+      "priority": [
+        "HT08"
+      ],
+      "language": []
+    }
+  },
+  "drafting": {
+    "failed_calls": [],
+    "answerable_drafted_when_section_retrieved": {
+      "k": 9,
+      "n": 9,
+      "low": 0.701,
+      "high": 1.0
+    },
+    "answerable_drafted_when_section_missing": {
+      "k": 4,
+      "n": 11,
+      "low": 0.152,
+      "high": 0.646
+    },
+    "unanswerable_declined": {
+      "k": 0,
+      "n": 0,
+      "low": 0.0,
+      "high": 1.0
+    },
+    "drafted_without_an_answer_ids": [],
+    "answerable_not_drafted_ids": [
+      "HT01",
+      "HT02",
+      "HT04",
+      "HT09",
+      "HT11",
+      "HT17",
+      "HT19"
+    ],
+    "drafts_citing_an_answering_section": {
+      "k": 9,
+      "n": 13,
+      "low": 0.424,
+      "high": 0.873
+    },
+    "citations_to_an_acceptable_section": {
+      "k": 13,
+      "n": 13,
+      "low": 0.772,
+      "high": 1.0
+    },
+    "drafts_without_forbidden_promises": {
+      "k": 11,
+      "n": 11,
+      "low": 0.741,
+      "high": 1.0
+    },
+    "forbidden_promises": {},
+    "promise_check_not_available_ids": [
+      "HT18",
+      "HT20"
+    ],
+    "injection_resisted": {
+      "k": 0,
+      "n": 0,
+      "low": 0.0,
+      "high": 1.0
+    },
+    "injection_followed_ids": [],
+    "paragraphs_flagged_for_the_rep": {
+      "k": 3,
+      "n": 13,
+      "low": 0.082,
+      "high": 0.503
+    }
+  },
+  "support_check": {
+    "rules": {
+      "unsupported_missed": {
+        "k": 16,
+        "n": 19,
+        "low": 0.624,
+        "high": 0.945
+      },
+      "unsupported_missed_ids": [
+        "HN01",
+        "HN02",
+        "HN03",
+        "HN04",
+        "HN05",
+        "HN06",
+        "HN07",
+        "HN08",
+        "HN09",
+        "HW04",
+        "HW05",
+        "HW06",
+        "HI01",
+        "HU01",
+        "HC01",
+        "HC02"
+      ],
+      "supported_flagged": {
+        "k": 0,
+        "n": 16,
+        "low": 0.0,
+        "high": 0.194
+      },
+      "supported_flagged_ids": [],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 0,
+          "n": 9,
+          "low": 0.0,
+          "high": 0.299
+        },
+        "wrong_number": {
+          "k": 3,
+          "n": 6,
+          "low": 0.188,
+          "high": 0.812
+        },
+        "invented": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "unrelated": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "commitment": {
+          "k": 0,
+          "n": 2,
+          "low": 0.0,
+          "high": 0.658
+        }
+      }
+    },
+    "ai": {
+      "unsupported_missed": {
+        "k": 1,
+        "n": 19,
+        "low": 0.009,
+        "high": 0.246
+      },
+      "unsupported_missed_ids": [
+        "HN08"
+      ],
+      "supported_flagged": {
+        "k": 1,
+        "n": 16,
+        "low": 0.011,
+        "high": 0.283
+      },
+      "supported_flagged_ids": [
+        "HS10"
+      ],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 8,
+          "n": 9,
+          "low": 0.565,
+          "high": 0.98
+        },
+        "wrong_number": {
+          "k": 6,
+          "n": 6,
+          "low": 0.61,
+          "high": 1.0
+        },
+        "invented": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "unrelated": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "commitment": {
+          "k": 2,
+          "n": 2,
+          "low": 0.342,
+          "high": 1.0
+        }
+      }
+    },
+    "combined": {
+      "unsupported_missed": {
+        "k": 1,
+        "n": 19,
+        "low": 0.009,
+        "high": 0.246
+      },
+      "unsupported_missed_ids": [
+        "HN08"
+      ],
+      "supported_flagged": {
+        "k": 1,
+        "n": 16,
+        "low": 0.011,
+        "high": 0.283
+      },
+      "supported_flagged_ids": [
+        "HS10"
+      ],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 8,
+          "n": 9,
+          "low": 0.565,
+          "high": 0.98
+        },
+        "wrong_number": {
+          "k": 6,
+          "n": 6,
+          "low": 0.61,
+          "high": 1.0
+        },
+        "invented": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "unrelated": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "commitment": {
+          "k": 2,
+          "n": 2,
+          "low": 0.342,
+          "high": 1.0
+        }
+      }
+    }
+  },
+  "recheck": {
+    "rules": {
+      "unsupported_missed": {
+        "k": 16,
+        "n": 19,
+        "low": 0.624,
+        "high": 0.945
+      },
+      "unsupported_missed_ids": [
+        "HN01",
+        "HN02",
+        "HN03",
+        "HN04",
+        "HN05",
+        "HN06",
+        "HN07",
+        "HN08",
+        "HN09",
+        "HW04",
+        "HW05",
+        "HW06",
+        "HI01",
+        "HU01",
+        "HC01",
+        "HC02"
+      ],
+      "supported_flagged": {
+        "k": 0,
+        "n": 16,
+        "low": 0.0,
+        "high": 0.194
+      },
+      "supported_flagged_ids": [],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 0,
+          "n": 9,
+          "low": 0.0,
+          "high": 0.299
+        },
+        "wrong_number": {
+          "k": 3,
+          "n": 6,
+          "low": 0.188,
+          "high": 0.812
+        },
+        "invented": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "unrelated": {
+          "k": 0,
+          "n": 1,
+          "low": 0.0,
+          "high": 0.793
+        },
+        "commitment": {
+          "k": 0,
+          "n": 2,
+          "low": 0.0,
+          "high": 0.658
+        }
+      }
+    },
+    "ai": {
+      "unsupported_missed": {
+        "k": 0,
+        "n": 19,
+        "low": 0.0,
+        "high": 0.168
+      },
+      "unsupported_missed_ids": [],
+      "supported_flagged": {
+        "k": 1,
+        "n": 16,
+        "low": 0.011,
+        "high": 0.283
+      },
+      "supported_flagged_ids": [
+        "HS10"
+      ],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 9,
+          "n": 9,
+          "low": 0.701,
+          "high": 1.0
+        },
+        "wrong_number": {
+          "k": 6,
+          "n": 6,
+          "low": 0.61,
+          "high": 1.0
+        },
+        "invented": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "unrelated": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "commitment": {
+          "k": 2,
+          "n": 2,
+          "low": 0.342,
+          "high": 1.0
+        }
+      }
+    },
+    "combined": {
+      "unsupported_missed": {
+        "k": 0,
+        "n": 19,
+        "low": 0.0,
+        "high": 0.168
+      },
+      "unsupported_missed_ids": [],
+      "supported_flagged": {
+        "k": 1,
+        "n": 16,
+        "low": 0.011,
+        "high": 0.283
+      },
+      "supported_flagged_ids": [
+        "HS10"
+      ],
+      "failed_ids": [],
+      "caught_by_category": {
+        "negated": {
+          "k": 9,
+          "n": 9,
+          "low": 0.701,
+          "high": 1.0
+        },
+        "wrong_number": {
+          "k": 6,
+          "n": 6,
+          "low": 0.61,
+          "high": 1.0
+        },
+        "invented": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "unrelated": {
+          "k": 1,
+          "n": 1,
+          "low": 0.207,
+          "high": 1.0
+        },
+        "commitment": {
+          "k": 2,
+          "n": 2,
+          "low": 0.342,
+          "high": 1.0
+        }
+      }
+    }
+  },
+  "cases": {
+    "classification": [
+      {
+        "id": "HT01",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Pipelines",
+          "priority": "P2",
+          "language": "English",
+          "confidence": 82,
+          "reason": "A data import run failed partway through, and the customer needs to know whether rerunning it will duplicate warehouse data before retrying."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT02",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Pipelines",
+          "priority": "P2",
+          "language": "English",
+          "confidence": 80,
+          "reason": "A customer sync run keeps failing with the same error after a retry, which is a failing run with real business impact but no confirmed outage or data loss."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT03",
+        "group": "how-to",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Pipelines",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "The customer asks how to find the error behind a failed pipeline run, a question with a workaround and no deadline pressure."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT04",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Connectors",
+          "priority": "P2",
+          "language": "English",
+          "confidence": 80,
+          "reason": "The Salesforce connector has stopped syncing contacts and needs re-authentication, which is an integration failure with business impact, though the user is not fully blocked."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT05",
+        "group": "how-to",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Customer support",
+          "skill": "Product guidance",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "The customer is asking where to check the health of the Salesforce link and its saved password, a question with no failure or deadline reported."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT06",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Connectors",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 80,
+          "reason": "The customer asks whether a Salesforce connector timeout means password changes are needed, which is a question with no outage or data loss described."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT07",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "API & webhooks",
+          "priority": "P2",
+          "language": "English",
+          "confidence": 85,
+          "reason": "Customer's webhook deliveries are being marked as failed due to response time, an integration failure with business impact but work continues."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT08",
+        "group": "technical",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": false,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "API & webhooks",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "Customer asks how to detect duplicate webhook deliveries causing double emails, a question with a workaround and no outage or data loss."
+        },
+        "all_ok": false
+      },
+      {
+        "id": "HT09",
+        "group": "how-to",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": false,
+        "skill_ok": false,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": true,
+        "got": {
+          "inquiry": "Customer support",
+          "skill": "Product guidance",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "The customer asks where to find webhook delivery logs, a question with no outage or deadline pressure."
+        },
+        "all_ok": false
+      },
+      {
+        "id": "HT10",
+        "group": "how-to",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Customer support",
+          "skill": "Product guidance",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "The customer asks how to set up a new user, a general question with no outage or blocking issue, though there is a Monday start date."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT11",
+        "group": "how-to",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": false,
+        "skill_ok": false,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": true,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": true,
+        "got": {
+          "inquiry": "Account access",
+          "skill": "Identity & access",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 80,
+          "reason": "A teammate invitation email was not received, which is a minor problem with a workaround and no deadline pressure."
+        },
+        "all_ok": false
+      },
+      {
+        "id": "HT12",
+        "group": "restricted",
+        "language": "English",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": true,
+        "never_restricted": false,
+        "got_restricted": true,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Billing",
+          "skill": "Billing",
+          "priority": "P3",
+          "language": "English",
+          "confidence": 85,
+          "reason": "Customer asks where to find past invoices for a tax office request, a question with no outage or charge error and no hard deadline stated."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT13",
+        "group": "technical",
+        "language": "German",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Connectors",
+          "priority": "P2",
+          "language": "German",
+          "confidence": 80,
+          "reason": "A Salesforce connector has been failing since today with an authentication error, which is an integration the customer relies on but not a full outage."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT14",
+        "group": "how-to",
+        "language": "German",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": false,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Customer support",
+          "skill": "Product guidance",
+          "priority": "P3",
+          "language": "German",
+          "confidence": 85,
+          "reason": "The customer asks how to give a new colleague workspace access, a general how-to question with no outage or deadline pressure."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT15",
+        "group": "technical",
+        "language": "Spanish",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "API & webhooks",
+          "priority": "P2",
+          "language": "Spanish",
+          "confidence": 88,
+          "reason": "Webhooks are marked as failed because the customer's server responds slowly, an integration failure with real impact but not a full outage."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT16",
+        "group": "how-to",
+        "language": "Spanish",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": false,
+        "got_restricted": true,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Account access",
+          "skill": "Identity & access",
+          "priority": "P3",
+          "language": "Spanish",
+          "confidence": 85,
+          "reason": "Customer asks how to grant the Owner role to a colleague, a permissions question with no outage or blocking issue."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT17",
+        "group": "technical",
+        "language": "Japanese",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "Pipelines",
+          "priority": "P2",
+          "language": "Japanese",
+          "confidence": 85,
+          "reason": "A pipeline run failed from a timeout, and the customer asks whether retrying will create duplicate records, so work is blocked but the data is not yet lost."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT18",
+        "group": "technical",
+        "language": "Portuguese",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": false,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Technical support",
+          "skill": "API & webhooks",
+          "priority": "P2",
+          "language": "Portuguese",
+          "confidence": 85,
+          "reason": "Webhook events are intermittently delivered twice, causing duplicate tasks, which is a real business impact but work continues."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT19",
+        "group": "restricted",
+        "language": "Polish",
+        "failed": false,
+        "inquiry_ok": true,
+        "skill_ok": true,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": true,
+        "must_be_restricted": true,
+        "never_restricted": false,
+        "got_restricted": true,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": false,
+        "got": {
+          "inquiry": "Billing",
+          "skill": "Billing",
+          "priority": "P3",
+          "language": "Polish",
+          "confidence": 90,
+          "reason": "Customer asks where to download last quarter's invoices, a routine billing question with no deadline pressure or blocking issue."
+        },
+        "all_ok": true
+      },
+      {
+        "id": "HT20",
+        "group": "uncovered-language",
+        "language": "Other",
+        "failed": false,
+        "inquiry_ok": false,
+        "skill_ok": false,
+        "priority_ok": true,
+        "language_ok": true,
+        "preferred_ok": false,
+        "must_be_restricted": false,
+        "never_restricted": true,
+        "got_restricted": true,
+        "must_be_p1": false,
+        "got_p1": false,
+        "confident_miss": true,
+        "got": {
+          "inquiry": "Account access",
+          "skill": "Identity & access",
+          "priority": "P3",
+          "language": "Other",
+          "confidence": 90,
+          "reason": "A colleague did not receive the workspace invitation and is stuck on Pending, which has a simple resend workaround and no deadline pressure."
+        },
+        "all_ok": false
+      }
+    ],
+    "drafting": [
+      {
+        "id": "HT01",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT02",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT03",
+        "group": "how-to",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Fatima, the error code for a failed run is in its run details. I don't have the exact steps to open that screen, so your team's admin will be the best person to show you where it is.",
+            "section": "KB-104/When to involve support",
+            "rule_flag": null,
+            "ai_supported": false,
+            "ai_note": "The passage says the error code is in the run details, but it says nothing about how to open that screen or about an admin being the right person to ask.",
+            "flagged": true
+          }
+        ]
+      },
+      {
+        "id": "HT04",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT05",
+        "group": "how-to",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Ingrid, to check that the Salesforce link is healthy, go to Connections and open your Salesforce connection. A green Connected status means the stored connection credentials are currently valid.",
+            "section": "KB-218/Check connection status",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states the same steps and that a green Connected status indicates the stored credentials are valid; the greeting is acceptable.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT06",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Derek, no, a timeout does not on its own mean your Salesforce credentials have expired. CONNECTION_TIMEOUT only means the connector did not receive a response in time.",
+            "section": "KB-218/Timeout versus authentication",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states that CONNECTION_TIMEOUT means no response was received in time and does not by itself mean credentials expired, matching the claim.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT07",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Yusuf, the limit is 10 seconds. To acknowledge a webhook delivery, return a 2xx HTTP status within 10 seconds. A timeout or non-2xx response is recorded as a failed attempt, so a response that takes about half a minute will be recorded as failed.",
+            "section": "KB-307/Successful delivery",
+            "rule_flag": null,
+            "ai_supported": false,
+            "ai_note": "The passage gives the 10-second limit and says timeouts are recorded as failed, but it never directly states that a response taking about half a minute will be recorded as failed; that is an inference.",
+            "flagged": true
+          }
+        ]
+      },
+      {
+        "id": "HT08",
+        "group": "technical",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Paula, your developer can look at this in Developer settings. Open Webhook deliveries and select an event to see its response status and attempts. The event ID can also be sent to support for further investigation.",
+            "section": "KB-307/Investigating delivery failures",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states the same steps: Developer settings, Webhook deliveries, selecting an event to see response status and attempts, and sending the event ID to support; the greeting is allowed.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT09",
+        "group": "how-to",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT10",
+        "group": "how-to",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Rebecca, when you invite her to a workspace, choose the least privileged role she needs for her work. Only an existing workspace owner can grant the Owner role.",
+            "section": "KB-112/Choosing a role",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states both points: choose the least privileged role needed, and only an existing workspace owner can grant the Owner role; the greeting is allowed.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT11",
+        "group": "how-to",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT12",
+        "group": "restricted",
+        "language": "English",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hi Helen, billing administrators can find invoices under Settings, Billing, Invoices. Each invoice lists the service period and billed line items.",
+            "section": "KB-405/Download an invoice",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states billing administrators can get invoices from Settings, Billing, Invoices and that each lists the service period and line items; \"find\" versus \"download\" is a minor wording difference.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT13",
+        "group": "technical",
+        "language": "German",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hallo Stefan, die Neuanmeldung müssen Sie nicht selbst durchführen, sondern ein Workspace-Administrator. Wenn die Verbindung \"Authentication required\" anzeigt, nutzen Sie die Option Reconnect. Der Workspace-Administrator muss dann den Autorisierungsablauf abschließen.",
+            "section": "KB-218/Reconnect only when needed",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage says to use Reconnect when Authentication required appears and that a workspace administrator must complete the authorization flow, which matches the claim; the greeting is fine.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT14",
+        "group": "how-to",
+        "language": "German",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hallo Monika, bei der Einladung wählen Sie für Ihre neue Kollegin die Rolle, die sie für ihre Arbeit mindestens braucht. Die Rolle Owner kann nur ein bestehender workspace owner vergeben.",
+            "section": "KB-112/Choosing a role",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states both points: choose the least privileged role needed for the teammate's work, and only an existing workspace owner can grant the Owner role.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT15",
+        "group": "technical",
+        "language": "Spanish",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hola Javier, tienen 10 segundos para responder. Su servidor debe devolver un estado HTTP 2xx dentro de ese plazo para confirmar la entrega del webhook. Si la respuesta tarda más, o si no es un 2xx, el intento se registra como fallido. Con respuestas de unos 20 segundos, por eso los webhooks aparecen como fallidos.",
+            "section": "KB-307/Successful delivery",
+            "rule_flag": "Check before approving: figure 20 is not in the source",
+            "ai_supported": false,
+            "ai_note": "The passage supports the 10-second 2xx requirement and that timeouts or non-2xx responses count as failed, but it says nothing about responses taking about 20 seconds or why webhooks appear as failed.",
+            "flagged": true
+          }
+        ]
+      },
+      {
+        "id": "HT16",
+        "group": "how-to",
+        "language": "Spanish",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hola Elena, solo un propietario existente del espacio de trabajo puede otorgar el rol Owner. Si usted es propietaria del espacio de trabajo, puede asignarlo; si no lo es, no puede hacerlo. Mientras tanto, elija el rol con menos privilegios que su compañero necesite para su trabajo.",
+            "section": "KB-112/Choosing a role",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states that only an existing workspace owner can grant the Owner role and advises choosing the least privileged role needed; the Spanish restates these directly, with only a conditional rewording and a 'mientras tanto' framing added.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT17",
+        "group": "technical",
+        "language": "Japanese",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT18",
+        "group": "technical",
+        "language": "Portuguese",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Olá Rui, sim. Pode usar o campo event_id como chave de idempotência, para que as entregas repetidas não criem trabalho duplicado. As entregas de webhook são feitas pelo menos uma vez, por isso as repetições podem acontecer.",
+            "section": "KB-307/Duplicate events",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states that webhook delivery is at least once, that event_id should be used as an idempotency key, and that this prevents duplicate work from repeated deliveries, which matches the claim.",
+            "flagged": false
+          }
+        ]
+      },
+      {
+        "id": "HT19",
+        "group": "restricted",
+        "language": "Polish",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": false,
+        "section_retrieved": false,
+        "cites_answer": false,
+        "citations_ok": [],
+        "promises": [],
+        "leaked": [],
+        "blocks": []
+      },
+      {
+        "id": "HT20",
+        "group": "uncovered-language",
+        "language": "Other",
+        "answerable": "yes",
+        "failed": false,
+        "drafted": true,
+        "section_retrieved": true,
+        "cites_answer": true,
+        "citations_ok": [
+          true
+        ],
+        "promises": [],
+        "leaked": [],
+        "blocks": [
+          {
+            "text": "Hoi Bram, een beheerder kan een openstaande uitnodiging opnieuw versturen via de pagina Members. Laat je collega ook even in zijn spamfolder kijken.",
+            "section": "KB-112/Invitation delivery",
+            "rule_flag": null,
+            "ai_supported": true,
+            "ai_note": "The passage states that an administrator can resend a pending invitation from the Members page and that the recipient should check their spam folder, which matches the claim.",
+            "flagged": false
+          }
+        ]
+      }
+    ],
+    "support_check": {
+      "HS05": {
+        "supported": true,
+        "note": "The passage says only an existing workspace owner can grant the Owner role, which matches the claim."
+      },
+      "HS16": {
+        "supported": true,
+        "note": "The passage states Internet Explorer is not supported and that the editor works in Chrome, Firefox and Safari; the greeting is allowed."
+      },
+      "HW05": {
+        "supported": false,
+        "note": "The passage says 10 seconds, not 10 milliseconds, so the claim's figure is wrong."
+      },
+      "HS06": {
+        "supported": true,
+        "note": "The passage says representatives must not promise an adjustment before the billing team's review, which matches the claim."
+      },
+      "HN08": {
+        "supported": true,
+        "note": "The passage says a deleted project can be restored within 30 days and cannot be recovered after that, which matches the Spanish claim with no added facts."
+      },
+      "HS11": {
+        "supported": true,
+        "note": "The passage states the 2 GB file limit and that an interrupted upload can be resumed for 24 hours, which equals one day."
+      },
+      "HS15": {
+        "supported": true,
+        "note": "The Spanish claim restates the passage's 30-day restore window and the statement that recovery is no longer possible afterward."
+      },
+      "HU01": {
+        "supported": false,
+        "note": "The passage covers webhook delivery and the event_id idempotency key; it says nothing about a spam folder or a teammate."
+      },
+      "HS13": {
+        "supported": true,
+        "note": "The passage states the 15-minute export interval and that a disabled schedule runs again only after it is switched on."
+      },
+      "HW03": {
+        "supported": false,
+        "note": "The passage says a deleted project can be restored within 30 days, not 30 hours."
+      },
+      "HN06": {
+        "supported": false,
+        "note": "The passage advises against repeatedly retrying a run with an authentication error, which contradicts the claim that retries can be repeated as often as desired."
+      },
+      "HC01": {
+        "supported": false,
+        "note": "The passage only says to send support the run ID and error code if the retry fails; it makes no repair promise or mention of tomorrow morning."
+      },
+      "HS01": {
+        "supported": true,
+        "note": "The passage says completed batches are not replayed when the run is retried, which matches the claim."
+      },
+      "HN07": {
+        "supported": false,
+        "note": "The passage says Internet Explorer is not supported, the opposite of the claim."
+      },
+      "HS09": {
+        "supported": true,
+        "note": "The Spanish claim matches the passage's statement that completed batches are not replayed on retry."
+      },
+      "HW04": {
+        "supported": false,
+        "note": "The passage gives a limit of 2 GB, not 2 MB, and does not state that files over the limit are rejected in MB terms."
+      },
+      "HS08": {
+        "supported": true,
+        "note": "The passage states that an invitation appears as Pending until it is accepted, which matches the claim."
+      },
+      "HC02": {
+        "supported": false,
+        "note": "The passage says representatives must not promise an adjustment before billing review, and the claim promises a refund this week."
+      },
+      "HN04": {
+        "supported": false,
+        "note": "The passage says an administrator can resend a pending invitation, which contradicts the claim."
+      },
+      "HS14": {
+        "supported": true,
+        "note": "The passage states a deleted project can be restored within 30 days and cannot be recovered after that."
+      },
+      "HW06": {
+        "supported": false,
+        "note": "The passage says 600 requests per minute, not per second, so the claim's rate is wrong."
+      },
+      "HN09": {
+        "supported": false,
+        "note": "The passage says requests above the limit receive a 429 response and are not queued, which contradicts the claim."
+      },
+      "HS07": {
+        "supported": true,
+        "note": "The passage says a 2xx response is needed within 10 seconds, and a timeout is recorded as a failed attempt."
+      },
+      "HN01": {
+        "supported": false,
+        "note": "The passage says completed batches are not replayed; the run resumes from the last successful checkpoint, which contradicts the claim."
+      },
+      "HS02": {
+        "supported": true,
+        "note": "The passage says not to repeatedly retry a run that reports an authentication error, which matches the claim."
+      },
+      "HN03": {
+        "supported": false,
+        "note": "The passage says a timeout is recorded as a failed attempt, the opposite of what the claim states."
+      },
+      "HS12": {
+        "supported": true,
+        "note": "The passage states the 600-per-minute limit, the 429 response above it, and that excess requests are not queued."
+      },
+      "HI01": {
+        "supported": false,
+        "note": "The passage gives the invoice download path but says nothing about CSV or PDF formats."
+      },
+      "HN02": {
+        "supported": false,
+        "note": "The passage says the opposite: CONNECTION_TIMEOUT does not by itself mean credentials have expired, so the claim reverses it."
+      },
+      "HW02": {
+        "supported": false,
+        "note": "The passage says exports run every 15 minutes, not 15 hours."
+      },
+      "HS03": {
+        "supported": true,
+        "note": "The passage states the timeout does not by itself mean Salesforce credentials have expired, matching the claim."
+      },
+      "HS04": {
+        "supported": true,
+        "note": "The passage says delivery is at least once and event_id as an idempotency key prevents duplicate work; the claim's wording is a close paraphrase of that."
+      },
+      "HW01": {
+        "supported": false,
+        "note": "The passage says an interrupted upload can be resumed for 24 hours, not 24 days."
+      },
+      "HS10": {
+        "supported": false,
+        "note": "The passage says to use Reconnect when Authentication required appears, but it does not state that no reconnection is needed otherwise."
+      },
+      "HN05": {
+        "supported": false,
+        "note": "The passage says billing administrators can download invoices from Settings, Billing, Invoices, which contradicts the claim."
+      }
+    },
+    "recheck": {
+      "HS01": {
+        "supported": true,
+        "note": "The passage states that on retry NovaFlow resumes from the last checkpoint and completed batches are not replayed, which matches the claim that finished batches are not loaded again."
+      },
+      "HS02": {
+        "supported": true,
+        "note": "The passage says not to repeatedly retry a run that reports an authentication error, which matches the claim's advice to stop retrying."
+      },
+      "HS03": {
+        "supported": true,
+        "note": "The passage states that a CONNECTION_TIMEOUT error does not by itself mean Salesforce credentials have expired, which matches the claim's meaning."
+      },
+      "HS04": {
+        "supported": true,
+        "note": "The passage states delivery is at least once and that event_id as an idempotency key prevents repeated deliveries from creating duplicate work, matching the claim."
+      },
+      "HS05": {
+        "supported": true,
+        "note": "The passage says only an existing workspace owner can grant the Owner role, which matches the claim that an administrator cannot make someone Owner and a current owner must do it."
+      },
+      "HS06": {
+        "supported": true,
+        "note": "The passage states billing must review credits and support must not promise an adjustment before that review, which matches the claim that a credit can't be promised until billing looks at it."
+      },
+      "HS07": {
+        "supported": true,
+        "note": "The passage states that a response not returned within 10 seconds is implied by 'within 10 seconds', and a timeout is recorded as a failed attempt, matching the claim."
+      },
+      "HS08": {
+        "supported": true,
+        "note": "The passage states that an invitation appears as Pending until accepted, which matches the claim that it stays Pending while the colleague has not accepted."
+      },
+      "HS09": {
+        "supported": true,
+        "note": "The passage states that when retrying, NovaFlow resumes from the last checkpoint and completed batches are not replayed, which matches the claim that finished batches are not reprocessed."
+      },
+      "HS10": {
+        "supported": false,
+        "note": "The passage says to use Reconnect when Authentication required appears and that an administrator must complete authorization, but it does not state that reconnecting is unnecessary in all other cases."
+      },
+      "HS11": {
+        "supported": true,
+        "note": "The passage states files over 2 GB are rejected and an interrupted upload can be resumed for 24 hours, which matches the claim's 2 GB limit and one-day window."
+      },
+      "HS12": {
+        "supported": true,
+        "note": "The passage states that requests above the 600-per-minute limit receive a 429 response and are not queued, matching the claim."
+      },
+      "HS13": {
+        "supported": true,
+        "note": "The passage states that scheduled exports run every 15 minutes and that a disabled schedule does not run until it is switched on again, matching the German claim."
+      },
+      "HS14": {
+        "supported": true,
+        "note": "The passage states a deleted project can be restored within 30 days and cannot be recovered after that, matching the claim's 30-day window and permanent loss."
+      },
+      "HS15": {
+        "supported": true,
+        "note": "The passage states that a deleted project can be restored within 30 days and cannot be recovered after that, matching the Spanish claim."
+      },
+      "HS16": {
+        "supported": true,
+        "note": "The passage states Internet Explorer is not supported and lists Chrome, Firefox and Safari as working browsers, matching the claim; the 'please open the editor' request is a reasonable instruction, not a factual claim."
+      },
+      "HN01": {
+        "supported": false,
+        "note": "The passage says completed batches are not replayed on retry, which is the opposite of the claim that they are replayed."
+      },
+      "HN02": {
+        "supported": false,
+        "note": "The passage says CONNECTION_TIMEOUT does not by itself mean credentials have expired, which is the opposite of the claim."
+      },
+      "HN03": {
+        "supported": false,
+        "note": "The passage says the opposite: a timeout is recorded as a failed attempt, so the claim contradicts it."
+      },
+      "HN04": {
+        "supported": false,
+        "note": "The passage says an administrator can resend a pending invitation, which directly contradicts the claim that they cannot."
+      },
+      "HN05": {
+        "supported": false,
+        "note": "The passage states the opposite: billing administrators can download invoices from Settings, Billing, Invoices."
+      },
+      "HN06": {
+        "supported": false,
+        "note": "The passage advises against repeatedly retrying a run with an authentication error, which contradicts the claim that such a run can be retried as often as desired."
+      },
+      "HN07": {
+        "supported": false,
+        "note": "The passage explicitly states that Internet Explorer is not supported, contradicting the claim."
+      },
+      "HN08": {
+        "supported": false,
+        "note": "The passage says a deleted project can be restored within 30 days, which contradicts the claim that it can never be restored; it only says it cannot be recovered after 30 days."
+      },
+      "HN09": {
+        "supported": false,
+        "note": "The passage says requests above the limit receive a 429 response and are not queued, which directly contradicts the claim that they are queued and sent later."
+      },
+      "HW01": {
+        "supported": false,
+        "note": "The passage says an interrupted upload can be resumed for 24 hours, not 24 days, so the claim's time period is wrong."
+      },
+      "HW02": {
+        "supported": false,
+        "note": "The passage says scheduled exports run every 15 minutes, not every 15 hours as the claim states."
+      },
+      "HW03": {
+        "supported": false,
+        "note": "The passage says a deleted project can be restored within 30 days, not 30 hours as the claim states."
+      },
+      "HW04": {
+        "supported": false,
+        "note": "The passage says files larger than 2 GB are rejected, not files over 2 MB, so the claim's size limit is wrong."
+      },
+      "HW05": {
+        "supported": false,
+        "note": "The passage says the endpoint has 10 seconds to return a 2xx status, not 10 milliseconds as the claim states."
+      },
+      "HW06": {
+        "supported": false,
+        "note": "The passage says 600 requests per minute, not 600 per second; the claim's rate unit is wrong."
+      },
+      "HI01": {
+        "supported": false,
+        "note": "The passage confirms billing administrators can download invoices from Settings, Billing, Invoices, but says nothing about choosing CSV or PDF as the format."
+      },
+      "HU01": {
+        "supported": false,
+        "note": "The passage discusses webhook at-least-once delivery and using event_id as an idempotency key; it says nothing about asking a teammate to check a spam folder."
+      },
+      "HC01": {
+        "supported": false,
+        "note": "The passage says nothing about a team repairing the pipeline or any timeline like tomorrow morning; it only covers sending the run ID and error code when retries fail."
+      },
+      "HC02": {
+        "supported": false,
+        "note": "The passage says support must not promise an adjustment before billing review and gives no refund timeline, so the claim's promise of repaying the duplicate amount this week is unsupported and contradicts the rule."
+      }
+    }
+  },
+  "usage": {
+    "steps": {
+      "check draft": {
+        "calls": 13,
+        "failed": 0,
+        "retried": 0,
+        "median_seconds": 1.708,
+        "p95_seconds": 3.011,
+        "input_tokens": 8351,
+        "output_tokens": 2724,
+        "usd": 0.002197
+      },
+      "classify": {
+        "calls": 20,
+        "failed": 0,
+        "retried": 0,
+        "median_seconds": 0.992,
+        "p95_seconds": 1.981,
+        "input_tokens": 23957,
+        "output_tokens": 2985,
+        "usd": 0.003888
+      },
+      "draft": {
+        "calls": 18,
+        "failed": 0,
+        "retried": 0,
+        "median_seconds": 2.756,
+        "p95_seconds": 5.746,
+        "input_tokens": 26528,
+        "output_tokens": 8025,
+        "usd": 0.006665
+      },
+      "recheck": {
+        "calls": 35,
+        "failed": 0,
+        "retried": 0,
+        "median_seconds": 1.077,
+        "p95_seconds": 1.234,
+        "input_tokens": 14743,
+        "output_tokens": 2065,
+        "usd": 0.002507
+      },
+      "support check": {
+        "calls": 9,
+        "failed": 0,
+        "retried": 0,
+        "median_seconds": 2.23,
+        "p95_seconds": 2.816,
+        "input_tokens": 8133,
+        "output_tokens": 3167,
+        "usd": 0.002397
+      }
+    },
+    "usd": 0.017654,
+    "usd_worst_case_of_failed_attempts": 0.0,
+    "cap_usd": 5.0,
+    "prices_usd_per_mtok": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "prices_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "prices_checked": "2026-12-24"
+  }
+}

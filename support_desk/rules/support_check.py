@@ -8,8 +8,11 @@ like an edited claim.
 What the rules catch:
 - numbers in the claim that do not appear in the passage (thousands separators
   and leading zeros are ignored), and a number whose unit differs from the
-  passage (10 days against 10 seconds; units: percent, currency, time spans);
+  passage (10 days against 10 seconds; units: percent, currency, time spans,
+  abbreviated or written out, singular or plural, in the four languages below);
 - currency symbols, codes and names the passage does not mention;
+- a clause that nearly repeats a clause of the passage but with a negation added
+  or dropped ("completed batches are replayed" against "are not replayed");
 - promise wording (refund, credit, compensate, guarantee, "we will" and a few
   more) in English, German, Spanish and French, when the passage does not use
   the same stem.
@@ -17,6 +20,9 @@ What the rules catch:
 Known limits, on purpose (they keep the check cheap and predictable):
 - numbers written as words ("ten days"), month names and relative dates
   ("tomorrow") are not recognised;
+- the negation rule needs nearly the same words in the same language: it does not
+  see a reversed meaning in other words, and it skips clauses with a condition
+  ("until", "only", "unless"), where a negation often keeps the meaning;
 - a word list cannot judge meaning: a passage that says "never promise a refund"
   contains the stem "refund", so "we will refund you" citing it is not flagged
   by the word rule (the AI support check and the rep are the safeguards there);
@@ -56,18 +62,37 @@ _CURRENCY_WORDS = {
 _PERCENT = ("%", "percent", "per cent", "prozent", "por ciento", "pour cent", "pourcent")
 # Unit stems -> unit class. Matched as a prefix of the word that follows a number.
 _TIME_UNITS = {
+    "millisec": "millisecond", "millisek": "millisecond", "milliseg": "millisecond", "miliseg": "millisecond",
+    "ms": "millisecond",
     "sec": "second", "sek": "second", "seg": "second",
-    "min": "minute",
+    "second": "second", "sekund": "second", "segundo": "second",
+    "min": "minute", "minut": "minute", "minuto": "minute",
     "hour": "hour", "hr": "hour", "stund": "hour", "hora": "hour", "heure": "hour", "h": "hour",
     "business day": "business day", "working day": "business day", "werktag": "business day",
     "arbeitstag": "business day", "día hábil": "business day", "dias hábiles": "business day",
-    "jour ouvr": "business day",
+    "días hábiles": "business day", "día laborable": "business day", "días laborables": "business day",
+    "jour ouvr": "business day", "jours ouvr": "business day",
     "day": "day", "tag": "day", "día": "day", "dia": "day", "jour": "day",
     "week": "week", "woche": "week", "semana": "week", "semaine": "week",
     "month": "month", "monat": "month", "mes": "month", "mois": "month",
-    "year": "year", "jahr": "year", "año": "year", "an": "year", "ann": "year",
+    "year": "year", "jahr": "year", "año": "year", "an": "year", "ann": "year", "année": "year",
 }
-_UNIT_AFTER = re.compile(r"\s*([^\W\d_]+(?:\s[^\W\d_]+)?|%|[" + re.escape(_CURRENCY_SYMBOLS) + r"])")
+# Longer stems matched like the short ones, as whole words: "10 secondary keys" is not a time span.
+_WHOLE_WORD_UNITS = {"second", "sekund", "segundo", "minut", "minuto"}
+_NEGATION = re.compile(
+    r"\b(?:not|never|no|cannot|\w+n't|nicht|kein\w*|nie|niemals|nunca|jamás|ne|pas|jamais|aucun\w*)\b"
+)
+_CONDITION = re.compile(
+    r"\b(?:unless|until|only|except|without|if not|bis|nur|außer|ohne|erst|hasta|solo|sólo|salvo|sin"
+    r"|sauf|sans|seulement|jusqu\w*)\b"
+)
+_CLAUSE_END = re.compile(r"[.;:!?,](?:\s|$)|\s(?:so|but|and|because|und|aber|weil|pero|porque|mais)\s")
+_FUNCTION_WORDS = frozenset(
+    "that this with from your have been when will them they then there which what into does must should would could "
+    "also more than each just".split()
+)
+_SAME_CLAUSE = 0.6  # share of the content words two clauses must have in common to be compared
+_UNIT_AFTER = re.compile(r"(?:\s*|[-\u2010])([^\W\d_]+(?:\s[^\W\d_]+)?|%|[" + re.escape(_CURRENCY_SYMBOLS) + r"])")
 
 
 def normalise(text: str) -> str:
@@ -116,7 +141,7 @@ def _unit_class(text: str) -> str | None:
         if " " in stem:
             if low.startswith(stem):
                 return _TIME_UNITS[stem]
-        elif len(stem) <= 3:
+        elif len(stem) <= 3 or stem in _WHOLE_WORD_UNITS:
             # Short stems ("mes", "tag", "h") only as a whole word or with a plural ending,
             # so "5 messages" or "3 tags" are not read as months or days.
             if first in {stem, *(stem + s for s in ("s", "e", "en", "es", "ses"))}:
@@ -163,6 +188,32 @@ def _has_stem(norm_text: str, stem: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(normalise(stem)), norm_text) is not None
 
 
+def negation_conflicts(claim: str, passage: str) -> list[str]:
+    """Passage clauses that the claim repeats almost word for word, except that one of the two is negated."""
+    source = [(c, _content(c)) for c in _clauses(passage)]
+    found: list[str] = []
+    for clause in _clauses(claim):
+        words, negated = _content(clause), bool(_NEGATION.search(clause))
+        # The most similar clause; between equals, one that agrees with the claim.
+        best = max(
+            ((len(words & w) / len(words | w), bool(_NEGATION.search(c)) == negated, c)
+             for c, w in source if len(words & w) >= 2),
+            default=None,
+        )
+        if best and best[0] >= _SAME_CLAUSE and not best[1] and not _CONDITION.search(f"{clause} {best[2]}"):
+            found.append(best[2])
+    return list(dict.fromkeys(found))
+
+
+def _clauses(text: str) -> list[str]:
+    return [c.strip() for c in _CLAUSE_END.split(normalise(text).replace("’", "'")) if c.strip()]
+
+
+def _content(clause: str) -> set[str]:
+    """The longer words without negations and function words, cut to six letters so that inflected forms match."""
+    return {w[:6] for w in _WORD.findall(_NEGATION.sub(" ", clause)) if w not in _FUNCTION_WORDS}
+
+
 def unsupported_wording(
     claim: str, passage: str, words: Sequence[str] | None = None
 ) -> list[str]:
@@ -182,6 +233,8 @@ def unsupported_wording(
     cur = sorted(currencies(claim) - currencies(passage))
     if cur:
         reasons.append("currency " + ", ".join(cur) + " is not in the source")
+    if flipped := negation_conflicts(claim, passage):
+        reasons.append("negation differs from the source (" + "; ".join(f'"{c}"' for c in flipped) + ")")
     nc, np_ = normalise(claim), normalise(passage)
     promises = [w for w in words if _has_stem(nc, w) and not _has_stem(np_, w)]
     if promises:

@@ -25,15 +25,28 @@ def test_parse_front_matter_and_heading():
     assert c.passages[0].heading == "Overview" and "PDF" in c.passages[0].text
 
 
-async def test_search_returns_best_passage_per_article():
+async def test_search_ranks_passages():
     kb = FolderKnowledgeBase(FIXTURES)
     hits = await kb.search("how many times are failed webhook deliveries retried")
     assert hits[0].article.id == "webhook-retries"
     assert hits[0].article.passages[hits[0].passage].heading == "Retries"
-    assert len({h.article.id for h in hits}) == len(hits)
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+    assert len({(h.article.id, h.passage) for h in hits}) == len(hits)
     hits = await kb.search("who can change the billing address", limit=1)
     assert len(hits) == 1 and hits[0].article.id == "invoice-copies"
     assert hits[0].article.passages[hits[0].passage].heading == "Changing the invoice address"
+
+
+async def test_search_returns_several_passages_of_an_article_within_bounds(tmp_path):
+    long = "\n\n".join(f"## Part {i}\n\nThe pelican eats fish." for i in range(6))
+    (tmp_path / "long.md").write_text(f"# Pelican handbook\n\n{long}\n")
+    (tmp_path / "short.md").write_text("# Birds\n\n## Feeding\n\nA pelican was seen once near the old harbour wall.\n")
+    kb = FolderKnowledgeBase(tmp_path)
+    hits = await kb.search("pelican")
+    assert [(h.article.id, h.passage) for h in hits] == [("long", 0), ("long", 1), ("long", 2), ("short", 0)]
+    assert len(await kb.search("pelican", limit=2)) == 2
+    over_mcp = await McpKnowledgeBase(server=create_server(kb)).search("pelican")
+    assert [(h.article.id, h.passage) for h in over_mcp] == [(h.article.id, h.passage) for h in hits]
 
 
 async def test_search_nothing_and_get_article():

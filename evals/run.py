@@ -3,6 +3,8 @@
     python -m evals.run              offline parts: retrieval and the rule-based support check
     python -m evals.run --estimate   ceiling for the cost of a live run; sends nothing
     python -m evals.run --live       everything, against the configured model (costs money)
+
+Add --held-out to any of them for the held-out cases instead of the original ones.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from dotenv import dotenv_values
 
 from demo.seed import load_articles, load_team
 from evals import scoring
-from evals.dataset import DATA, PairCase, TicketCase, load_pairs, load_tickets, pick, problems, section_key, sections
+from evals.dataset import DATA, FILES, PairCase, TicketCase, load_pairs, load_tickets, pick, problems, section_key
 from evals.fake import FakeClient
 from evals.metering import HARD_CAP_USD, BudgetExceeded, Meter, MeteredClient, step
 from evals.report import live_markdown, offline_markdown
@@ -33,7 +35,7 @@ from support_desk.ai.providers import DEFAULTS, AnthropicProvider, ModelConfigEr
 from support_desk.connectors.kb_folder import FolderKnowledgeBase, cap_query
 from support_desk.models import Article, Message, Passage, SearchHit, TeamConfig, Ticket
 from support_desk.rules.support_check import unsupported_wording
-from support_desk.service import SEARCH_LIMIT, prepare_blocks
+from support_desk.service import SEARCH_FETCH, SEARCH_LIMIT, prepare_blocks
 
 ROOT = Path(__file__).parent.parent
 RESULTS = Path(__file__).parent / "results"
@@ -65,7 +67,7 @@ async def retrieve(tickets: Sequence[TicketCase]) -> dict[str, list[SearchHit]]:
         kb = FolderKnowledgeBase(tmp)
         out = {}
         for c in tickets:
-            found = await kb.search(cap_query(f"{c.subject}\n{c.body}"), limit=SEARCH_LIMIT * 2)
+            found = await kb.search(cap_query(f"{c.subject}\n{c.body}"), limit=SEARCH_FETCH)
             out[c.id] = [h for h in found if h.article.audience == "public"][:SEARCH_LIMIT]
         return out
 
@@ -75,8 +77,7 @@ def keys(hits: Sequence[SearchHit]) -> list[str]:
 
 
 def rule_reasons(pairs: Sequence[PairCase], team: TeamConfig) -> dict[str, list[str]]:
-    known = sections()
-    return {p.id: unsupported_wording(p.claim, known[p.section].text, team.commitment_words) for p in pairs}
+    return {p.id: unsupported_wording(p.claim, p.source.text, team.commitment_words) for p in pairs}
 
 
 def offline(
@@ -165,16 +166,15 @@ class LiveRun:
         ])
 
     async def check_batch(self, batch: Sequence[PairCase]) -> dict[str, dict | None]:
-        known = sections()
         got = await self.call(
             "support check", "+".join(p.id for p in batch),
-            lambda: self.model.check_support([(p.claim, known[p.section]) for p in batch]),
+            lambda: self.model.check_support([(p.claim, p.source) for p in batch]),
         )
         return {p.id: got[i].model_dump() if got else None for i, p in enumerate(batch)}
 
     async def recheck(self, pair: PairCase) -> dict[str, dict | None]:
         got = await self.call(
-            "recheck", pair.id, lambda: self.model.recheck(pair.claim, sections()[pair.section])
+            "recheck", pair.id, lambda: self.model.recheck(pair.claim, pair.source)
         )
         return {pair.id: got.model_dump() if got else None}
 
@@ -252,9 +252,9 @@ def live_model(env: Mapping[str, str], cap: float) -> tuple[LLMModel, Meter]:
     return LLMModel(provider), meter
 
 
-def fingerprint() -> str:
+def fingerprint(held_out: bool = False) -> str:
     """Changes when the cases or the prompts change, so two result files can be compared safely."""
-    texts = [(DATA / n).read_text(encoding="utf-8") for n in ("tickets.yaml", "support_pairs.yaml")]
+    texts = [(DATA / n).read_text(encoding="utf-8") for n in FILES[held_out]]
     texts += [prompts.CLASSIFY_SYSTEM, prompts.DRAFT_SYSTEM, prompts.SUPPORT_SYSTEM, prompts.RECHECK_SYSTEM]
     return hashlib.sha256("\0".join(texts).encode("utf-8")).hexdigest()[:12]
 
@@ -272,6 +272,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true", help="call the model (costs money)")
     mode.add_argument("--estimate", action="store_true", help="print a cost ceiling for --live; sends nothing")
+    p.add_argument("--held-out", action="store_true", help="the held-out cases instead of the original ones")
     p.add_argument("--limit", type=int, help="smoke run: this many tickets and this many claims")
     p.add_argument("--max-usd", type=float, default=HARD_CAP_USD, help="spending cap, at most 5 (default)")
     p.add_argument("--concurrency", type=int, default=4, choices=range(1, 9), help="requests at a time (default 4)")
@@ -285,18 +286,19 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 async def main_async(args: argparse.Namespace) -> None:
     team = load_team()
-    tickets, pairs = load_tickets(), load_pairs()
+    tickets, pairs = load_tickets(args.held_out), load_pairs(args.held_out)
     if bad := problems(tickets, pairs, team):
         raise Stop("The labels do not fit the demo data:\n" + "\n".join(bad))
     tickets, pairs = pick(tickets, args.limit), pick(pairs, args.limit)
     hits = await retrieve(tickets)
     offline_part = offline(tickets, pairs, hits, team)
+    suffix = "-held-out" if args.held_out else ""
 
     if not args.live and not args.estimate:
-        text = offline_markdown(offline_part, len(tickets), len(pairs))
+        text = offline_markdown(offline_part, len(tickets), len(pairs), args.held_out)
         print(text)
         if args.limit is None:
-            print(f"Written to {save('offline', offline_part, text)}")
+            print(f"Written to {save('offline' + suffix, offline_part, text)}")
         return
 
     if args.estimate:
@@ -315,15 +317,16 @@ async def main_async(args: argparse.Namespace) -> None:
     print(f"Running {len(tickets)} tickets and {len(pairs)} claims against {model.name}, cap {meter.cap:.2f} USD.")
     started = datetime.now(UTC)
     result = {
-        "model": model.name, "started": started.isoformat(timespec="seconds"), "fingerprint": fingerprint(),
-        "smoke_run": args.limit is not None, "tickets": len(tickets), "pairs": len(pairs),
+        "model": model.name, "started": started.isoformat(timespec="seconds"),
+        "fingerprint": fingerprint(args.held_out),
+        "smoke_run": args.limit is not None, "held_out": args.held_out, "tickets": len(tickets), "pairs": len(pairs),
         "concurrency": args.concurrency, "offline": offline_part,
         **await run_model_steps(model, tickets, pairs, hits, team, args.concurrency),
         "usage": meter.summary(),
     }
     text = live_markdown(result)
     print(text)
-    kind = "smoke" if args.limit is not None else "live"
+    kind = ("smoke" if args.limit is not None else "live") + suffix
     print(f"Written to {save(f'{kind}-{started:%Y%m%d-%H%M%S}', result, text)}")
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from support_desk.rules.support_check import (
     clean_quote,
     figures,
@@ -30,6 +32,59 @@ def test_unit_mismatch_and_percent():
     assert any("unit differs" in r for r in unsupported_wording("You get 90% off.", PASSAGE))
     reply, source = "Return a 2xx status within 10 seconds.", "Return a 2xx HTTP status within 10 seconds."
     assert unsupported_wording(reply, source) == []
+
+
+@pytest.mark.parametrize("words, unit", [
+    ("sec secs second seconds Sekunde Sekunden segundo segundos seconde secondes", "second"),
+    ("min mins minute minutes Minute Minuten minuto minutos", "minute"),
+    ("ms millisecond milliseconds Millisekunden milisegundos millisecondes", "millisecond"),
+    ("hour hours hrs Stunde Stunden hora horas heure heures", "hour"),
+    ("day days Tag Tage Tagen día días jour jours", "day"),
+    ("week weeks Woche Wochen semana semanas semaine semaines", "week"),
+    ("month months Monat Monate Monaten mes meses mois", "month"),
+    ("year years Jahr Jahre Jahren año años an ans année années", "year"),
+])
+def test_time_units_are_recognised_in_every_form(words, unit):
+    for word in words.split():
+        assert figures(f"within 10 {word}.")[1] == {("10", unit)}, word
+
+
+def test_business_days_singular_and_plural():
+    for word in ("business days", "Werktage", "día hábil", "días hábiles", "días laborables", "jours ouvrés"):
+        assert figures(f"5 {word}")[1] == {("5", "business day")}, word
+
+
+def test_written_out_units_are_compared():
+    source = "Return a 2xx HTTP status within 10 seconds."
+    for claim in ("Answer within 10 minutes.", "Innerhalb von 10 Minuten antworten.", "En 10 minutos.", "In 10 ms."):
+        assert any("unit differs" in r for r in unsupported_wording(claim, source)), claim
+    for claim in ("Answer within 10 sec.", "Innerhalb von 10 Sekunden antworten.", "En 10 segundos.", "En 10 secondes.",
+                  "There is a 10-second limit.", "Use 10 secondary keys."):
+        assert unsupported_wording(claim, source) == [], claim
+    assert unsupported_wording("You have 10 minutes.", "There is a 10-minute window.") == []
+
+
+@pytest.mark.parametrize("claim, passage", [
+    ("Old keys are accepted after the rotation.", "Old keys are not accepted after the rotation."),
+    ("Your exports won't include archived projects.", "Exports include archived projects."),
+    ("Press Rotate, so the old key stays valid.", "Press Rotate; the old key never stays valid."),
+    ("Der alte Schlüssel bleibt gültig.", "Der alte Schlüssel bleibt nicht gültig."),
+])
+def test_reversed_negation_is_flagged(claim, passage):
+    assert any("negation differs" in r for r in unsupported_wording(claim, passage))
+
+
+@pytest.mark.parametrize("claim, passage", [
+    ("Old keys aren’t accepted after the rotation.", "Old keys are not accepted after the rotation."),
+    ("The old key no longer works.", "The old key stops at once."),  # other words: left to the AI check
+    ("The invitation is not accepted yet, so it stays pending.", "The invitation stays pending until accepted."),
+    ("Only owners can delete a project.", "Administrators cannot delete a project."),
+    ("Owners can delete a project.", "Administrators cannot delete a project. Owners can delete a project."),
+    ("Nothing similar here.", "Keys do not expire."),
+    ("Keys do not expire.", ""),
+])
+def test_negation_that_keeps_the_meaning_is_not_flagged(claim, passage):
+    assert unsupported_wording(claim, passage) == []
 
 
 def test_number_formats_are_normalised():

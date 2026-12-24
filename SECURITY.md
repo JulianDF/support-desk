@@ -40,6 +40,6 @@ On 2026-12-18 the repository's author ran an internal adversarial review, using 
 
 - The app runs as a single process: the login limiter, the intake worker and the per-ticket write-back lock are in memory.
 - The "trusted account" tier rests on the reporter email, which can be spoofed on an email channel.
-- The rule-based support check does not recognise numbers written as words, month names or relative dates, and a word list cannot judge meaning. The AI check and the rep are the safeguards there.
+- The rule-based support check does not recognise numbers written as words, month names or relative dates, sees a reversed negation only in near-identical wording, and a word list cannot judge meaning. The AI check and the rep are the safeguards there.
 - Jira 429 rate-limit responses are not handled specially; failed write-backs are retried in the background.
 - Customer text is sent to the model provider you configure without redaction.

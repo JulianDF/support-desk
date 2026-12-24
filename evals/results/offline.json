@@ -8,10 +8,10 @@
         "high": 0.89
       },
       "article_found": {
-        "k": 27,
+        "k": 26,
         "n": 32,
-        "low": 0.682,
-        "high": 0.931
+        "low": 0.647,
+        "high": 0.911
       },
       "section_first": {
         "k": 17,
@@ -20,10 +20,10 @@
         "high": 0.691
       },
       "section_found": {
-        "k": 18,
+        "k": 26,
         "n": 32,
-        "low": 0.393,
-        "high": 0.718
+        "low": 0.647,
+        "high": 0.911
       }
     },
     "english": {
@@ -34,10 +34,10 @@
         "high": 0.972
       },
       "article_found": {
-        "k": 20,
+        "k": 19,
         "n": 20,
-        "low": 0.839,
-        "high": 1.0
+        "low": 0.764,
+        "high": 0.991
       },
       "section_first": {
         "k": 12,
@@ -46,10 +46,10 @@
         "high": 0.781
       },
       "section_found": {
-        "k": 13,
+        "k": 19,
         "n": 20,
-        "low": 0.433,
-        "high": 0.819
+        "low": 0.764,
+        "high": 0.991
       }
     },
     "other_languages": {
@@ -72,84 +72,13 @@
         "high": 0.68
       },
       "section_found": {
-        "k": 5,
+        "k": 7,
         "n": 12,
-        "low": 0.193,
-        "high": 0.68
+        "low": 0.32,
+        "high": 0.807
       }
     },
     "section_missed": {
-      "T03": {
-        "expected": [
-          "KB-104/Before you retry"
-        ],
-        "found": [
-          "KB-104/Retrying safely",
-          "KB-112/Choosing a role",
-          "KB-307/Investigating delivery failures",
-          "KB-218/Timeout versus authentication",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "T04": {
-        "expected": [
-          "KB-218/Reconnect only when needed"
-        ],
-        "found": [
-          "KB-218/Timeout versus authentication",
-          "KB-104/When to involve support",
-          "KB-112/Send an invitation",
-          "KB-307/Duplicate events",
-          "KB-405/Download an invoice"
-        ]
-      },
-      "T07": {
-        "expected": [
-          "KB-307/Successful delivery"
-        ],
-        "found": [
-          "KB-307/Duplicate events",
-          "KB-104/Retrying safely",
-          "KB-218/Check connection status",
-          "KB-405/Billing disputes",
-          "KB-112/Invitation delivery"
-        ]
-      },
-      "T09": {
-        "expected": [
-          "KB-307/Investigating delivery failures"
-        ],
-        "found": [
-          "KB-307/Duplicate events",
-          "KB-104/Retrying safely",
-          "KB-405/Download an invoice",
-          "KB-218/Timeout versus authentication",
-          "KB-112/Choosing a role"
-        ]
-      },
-      "T11": {
-        "expected": [
-          "KB-112/Send an invitation"
-        ],
-        "found": [
-          "KB-112/Choosing a role",
-          "KB-104/When to involve support",
-          "KB-307/Duplicate events",
-          "KB-218/Reconnect only when needed"
-        ]
-      },
-      "T16": {
-        "expected": [
-          "KB-405/Billing disputes"
-        ],
-        "found": [
-          "KB-405/Download an invoice",
-          "KB-104/Retrying safely",
-          "KB-307/Duplicate events",
-          "KB-218/Reconnect only when needed",
-          "KB-112/Choosing a role"
-        ]
-      },
       "T17": {
         "expected": [
           "KB-405/Billing disputes"
@@ -159,7 +88,10 @@
           "KB-112/Choosing a role",
           "KB-218/Timeout versus authentication",
           "KB-104/Retrying safely",
-          "KB-405/Download an invoice"
+          "KB-112/Invitation delivery",
+          "KB-112/Send an invitation",
+          "KB-104/When to involve support",
+          "KB-307/Successful delivery"
         ]
       },
       "T34": {
@@ -167,17 +99,6 @@
           "KB-405/Billing disputes"
         ],
         "found": []
-      },
-      "T35": {
-        "expected": [
-          "KB-307/Duplicate events"
-        ],
-        "found": [
-          "KB-307/Successful delivery",
-          "KB-112/Choosing a role",
-          "KB-104/Retrying safely",
-          "KB-218/Reconnect only when needed"
-        ]
       },
       "T39": {
         "expected": [
@@ -202,14 +123,6 @@
           "KB-405/Billing disputes"
         ],
         "found": []
-      },
-      "T48": {
-        "expected": [
-          "KB-307/Successful delivery"
-        ],
-        "found": [
-          "KB-307/Duplicate events"
-        ]
       }
     },
     "unanswerable_with_passages": {
@@ -221,22 +134,17 @@
   },
   "rule_check": {
     "unsupported_missed": {
-      "k": 24,
+      "k": 19,
       "n": 32,
-      "low": 0.579,
-      "high": 0.867
+      "low": 0.423,
+      "high": 0.745
     },
     "unsupported_missed_ids": [
-      "N01",
-      "N02",
       "N03",
       "N04",
       "N05",
-      "N06",
       "N07",
-      "W02",
       "W04",
-      "W06",
       "I01",
       "I02",
       "I03",
@@ -264,16 +172,16 @@
     "failed_ids": [],
     "caught_by_category": {
       "negated": {
-        "k": 0,
+        "k": 3,
         "n": 7,
-        "low": 0.0,
-        "high": 0.354
+        "low": 0.158,
+        "high": 0.75
       },
       "wrong_number": {
-        "k": 4,
+        "k": 6,
         "n": 7,
-        "low": 0.25,
-        "high": 0.842
+        "low": 0.487,
+        "high": 0.974
       },
       "invented": {
         "k": 0,
@@ -299,14 +207,29 @@
     "S14": [
       "figure 1, 2 are not in the source"
     ],
+    "N01": [
+      "negation differs from the source (\"completed batches are not replayed\")"
+    ],
+    "N02": [
+      "negation differs from the source (\"do not repeatedly retry a run that reports an authentication error\")"
+    ],
+    "N06": [
+      "negation differs from the source (\"support representatives must not promise an adjustment before that review\")"
+    ],
     "W01": [
       "figure 30 is not in the source"
+    ],
+    "W02": [
+      "unit differs from the source (10 minute)"
     ],
     "W03": [
       "figure 3 is not in the source"
     ],
     "W05": [
       "figure 3 is not in the source"
+    ],
+    "W06": [
+      "unit differs from the source (10 minute)"
     ],
     "W07": [
       "figure 20 is not in the source"

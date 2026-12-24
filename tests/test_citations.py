@@ -24,7 +24,7 @@ from support_desk.rules.workflow import WorkflowError
 from support_desk.service import NOTE_MARKER, Desk, format_note
 from support_desk.store import Store
 from support_desk.team import load_team
-from tests.fakes import ARTICLE, EXAMPLE_TEAM, FakeCRM, FakeModel, FakeTicketing, FixedClock, incoming
+from tests.fakes import ARTICLE, EXAMPLE_TEAM, FakeCRM, FakeKB, FakeModel, FakeTicketing, FixedClock, incoming
 
 
 @pytest.fixture
@@ -452,6 +452,23 @@ async def test_internal_articles_never_reach_the_model(team):
     desk = make_desk(team, kb=MutableKB(ARTICLE, internal), model=Spy())
     t = await desk.ingest(incoming())
     assert seen == ["A-1"] and all(b.article_id == "A-1" for b in t.draft)
+
+
+async def test_internal_passages_do_not_take_the_places_of_public_ones(team):
+    text = [Passage(heading=f"H{i}", text="Rotate the key.") for i in range(3)]
+    kb = FakeKB(hits=[
+        SearchHit(article=Article(id=f"{kind}-{n}", title="Keys", audience=kind, passages=text), passage=i, score=1)
+        for kind in ("internal", "public") for n in range(4) for i in range(3)
+    ])
+    seen = []
+
+    class Spy(FakeModel):
+        async def draft(self, ticket, hits):
+            seen.extend(h.article.audience for h in hits)
+            return await super().draft(ticket, hits)
+
+    await make_desk(team, kb=kb, model=Spy()).ingest(incoming())
+    assert seen == ["public"] * service_mod.SEARCH_LIMIT
 
 
 async def test_internal_citation_is_dropped():

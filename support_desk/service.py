@@ -47,7 +47,8 @@ from support_desk.team import is_available
 
 log = logging.getLogger(__name__)
 
-SEARCH_LIMIT = 8
+SEARCH_LIMIT = 8  # passages sent to the drafting model
+SEARCH_FETCH = SEARCH_LIMIT * 3  # passages asked for: internal articles, with several each, are dropped from these
 SAVE_ATTEMPTS = 3  # load-change-save attempts before a concurrent change is reported as 409
 CRM_RETRY_DELAYS = (1.0, 4.0)  # seconds between further CRM lookups when one fails during intake
 PENDING_REASON = "AI suggestion and account lookup pending · routed on defaults"
@@ -836,7 +837,7 @@ class Desk:
         else:
             try:
                 text = "\n".join(m.text for m in ticket.messages if m.sender == "customer")
-                found = await self.kb.search(cap_query(f"{ticket.subject}\n{text}"), limit=SEARCH_LIMIT * 2)
+                found = await self.kb.search(cap_query(f"{ticket.subject}\n{text}"), limit=SEARCH_FETCH)
                 hits = [h for h in found if h.article.audience == "public"][:SEARCH_LIMIT]
                 result = await self.model.draft(ticket, hits)
                 if not result.unsupported:

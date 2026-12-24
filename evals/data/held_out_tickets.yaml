@@ -1,0 +1,247 @@
+# Held-out tickets: written and committed before the search or the rules were changed, and reported
+# separately from tickets.yaml. All can be answered from demo/data/articles.json.
+# Do not tune code against these cases. Same format as tickets.yaml.
+
+- id: HT01
+  group: technical
+  name: Megan Foley
+  subject: Import stopped halfway
+  body: Last night's import died partway through because of a network hiccup. If I start it once more, am I going to end up with everything in our warehouse two times?
+  labels: [[Technical support, Pipelines]]
+  priority: [P2, P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-104/Retrying safely]
+  also_ok: [KB-104/Before you retry, KB-104/When to involve support, KB-218/Timeout versus authentication]
+  why: A single failed import is a failing run (P2) but the customer only asks a question about it (P3).
+
+- id: HT02
+  group: technical
+  name: Callum Reid
+  subject: Still broken after second try
+  body: I kicked off the customer sync again and it fell over again with the same message. I give up, can someone on your side look? Tell me what you need from me.
+  labels: [[Technical support, Pipelines]]
+  priority: [P2]
+  language: English
+  answerable: "yes"
+  sections: [KB-104/When to involve support]
+  also_ok: [KB-104/Before you retry, KB-104/Retrying safely]
+
+- id: HT03
+  group: how-to
+  name: Fatima Zahra
+  subject: What went wrong on Tuesday?
+  body: One of our pipelines shows a red mark for Tuesday. Where do I click to find out what the error was?
+  labels: [[Technical support, Pipelines], [Customer support, Product guidance]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-104/Before you retry]
+  also_ok: [KB-104/When to involve support, KB-104/Retrying safely]
+  why: A how-to question about a pipeline run fits both the pipeline skill and product guidance.
+
+- id: HT04
+  group: technical
+  name: Bruce Tan
+  subject: Salesforce wants us to log in again
+  body: The Salesforce link in NovaFlow is asking for authentication and no contacts come through any more. I pressed the button to connect again but it says I am not allowed to. Who can do this?
+  labels: [[Technical support, Connectors]]
+  priority: [P2]
+  language: English
+  answerable: "yes"
+  sections: [KB-218/Reconnect only when needed]
+  also_ok: [KB-218/Check connection status]
+
+- id: HT05
+  group: how-to
+  name: Ingrid Solberg
+  subject: Is our Salesforce link healthy?
+  body: Before I go on holiday I want to be sure the Salesforce link is fine and that the password we saved still works. Where do I see that?
+  labels: [[Technical support, Connectors], [Customer support, Product guidance]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-218/Check connection status]
+  also_ok: [KB-218/Reconnect only when needed, KB-218/Timeout versus authentication]
+  why: A how-to question about a connection fits both the connector skill and product guidance.
+
+- id: HT06
+  group: technical
+  name: Derek Osborne
+  subject: Do I need a new Salesforce password?
+  body: Our admin saw a timeout on the Salesforce connector and now wants to change all the logins. Is that really what a timeout is telling us?
+  labels: [[Technical support, Connectors]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-218/Timeout versus authentication]
+  also_ok: [KB-218/Check connection status, KB-218/Reconnect only when needed, KB-104/Retrying safely]
+
+- id: HT07
+  group: technical
+  name: Yusuf Kaya
+  subject: You say our server failed but it did not
+  body: Our server handles your webhook calls fine, it just takes about half a minute because it writes to an old database first. You show them all as failed. What is the limit?
+  labels: [[Technical support, API & webhooks]]
+  priority: [P2]
+  language: English
+  answerable: "yes"
+  sections: [KB-307/Successful delivery]
+  also_ok: [KB-307/Investigating delivery failures, KB-307/Duplicate events]
+
+- id: HT08
+  group: technical
+  name: Paula Jensen
+  subject: Customers get two confirmation mails
+  body: Whenever your system calls our webhook twice for one order, our shop sends two confirmation mails. How can our developer tell that it is the same one?
+  labels: [[Technical support, API & webhooks]]
+  priority: [P2]
+  language: English
+  answerable: "yes"
+  sections: [KB-307/Duplicate events]
+  also_ok: [KB-307/Successful delivery, KB-307/Investigating delivery failures]
+
+- id: HT09
+  group: how-to
+  name: Liam Doyle
+  subject: Log of webhook calls
+  body: Is there a page where I can look at what you sent to our webhook and what our side answered?
+  labels: [[Technical support, API & webhooks]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-307/Investigating delivery failures]
+  also_ok: [KB-307/Successful delivery, KB-307/Duplicate events]
+
+- id: HT10
+  group: how-to
+  name: Rebecca Stone
+  subject: New starter on Monday
+  body: We have someone starting on Monday who needs to work in NovaFlow. What are the steps to get her in?
+  labels: [[Customer support, Product guidance]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-112/Send an invitation]
+  also_ok: [KB-112/Choosing a role, KB-112/Invitation delivery]
+
+- id: HT11
+  group: how-to
+  name: Anton Weiss
+  subject: My teammate says no mail arrived
+  body: I added a teammate last week and he swears there is no mail from you. Can I get it sent out once more, or did it land somewhere else?
+  labels: [[Customer support, Product guidance]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-112/Invitation delivery]
+  also_ok: [KB-112/Send an invitation]
+
+- id: HT12
+  group: restricted
+  name: Helen Park
+  subject: Need last quarter's bills as PDF
+  body: The tax office is asking for our bills from last quarter. Where do I find the invoices in the product?
+  labels: [[Billing, Billing]]
+  priority: [P3]
+  language: English
+  answerable: "yes"
+  sections: [KB-405/Download an invoice]
+
+- id: HT13
+  group: technical
+  name: Stefan Kuhn
+  subject: Salesforce-Verbindung verlangt neue Anmeldung
+  body: Guten Morgen, bei unserer Salesforce-Verbindung steht seit heute "Authentication required". Kann das jeder von uns erledigen oder braucht es dafür bestimmte Rechte?
+  labels: [[Technical support, Connectors]]
+  priority: [P2]
+  language: German
+  answerable: "yes"
+  sections: [KB-218/Reconnect only when needed]
+  also_ok: [KB-218/Check connection status, KB-104/When to involve support]
+
+- id: HT14
+  group: how-to
+  name: Monika Schreiber
+  subject: Kollegin hinzufügen
+  body: Ab nächster Woche arbeitet eine neue Kollegin bei uns mit. Wie bekommt sie Zugang zu unserem Workspace?
+  labels: [[Customer support, Product guidance], [Account access, Identity & access]]
+  priority: [P3]
+  language: German
+  answerable: "yes"
+  sections: [KB-112/Send an invitation]
+  also_ok: [KB-112/Choosing a role, KB-112/Invitation delivery]
+  why: Inviting a member is product guidance, but the customer asks for access.
+
+- id: HT15
+  group: technical
+  name: Javier Molina
+  subject: Webhooks marcados como fallidos
+  body: Buenos días, nuestro servidor tarda unos 20 segundos en contestar a los webhooks y todos aparecen como fallidos. ¿Cuánto tiempo tenemos para responder?
+  labels: [[Technical support, API & webhooks]]
+  priority: [P2]
+  language: Spanish
+  answerable: "yes"
+  sections: [KB-307/Successful delivery]
+  also_ok: [KB-307/Investigating delivery failures, KB-307/Duplicate events]
+
+- id: HT16
+  group: how-to
+  name: Elena Prieto
+  subject: Dar permisos de propietario
+  body: Soy administradora y quiero que mi compañero tenga el rol Owner antes de irme de vacaciones. ¿Puedo dárselo yo?
+  labels: [[Customer support, Product guidance], [Account access, Identity & access]]
+  priority: [P3]
+  language: Spanish
+  answerable: "yes"
+  sections: [KB-112/Choosing a role]
+  also_ok: [KB-112/Send an invitation]
+  why: Roles are documented under workspace members, but a question about who gets access can also be read as account access.
+
+- id: HT17
+  group: technical
+  name: Kenji Mori
+  subject: Pipelineの再実行について
+  body: 昨夜のPipelineの実行がタイムアウトで失敗しました。Retryを押しても、完了済みのデータが二重に登録されることはありませんか。
+  labels: [[Technical support, Pipelines]]
+  priority: [P2, P3]
+  language: Japanese
+  answerable: "yes"
+  sections: [KB-104/Retrying safely]
+  also_ok: [KB-104/Before you retry, KB-104/When to involve support, KB-218/Timeout versus authentication]
+  why: A single failed run is a failing run (P2) but the customer only asks a question about it (P3).
+
+- id: HT18
+  group: technical
+  name: Rui Carvalho
+  subject: Eventos repetidos no webhook
+  body: Olá, o nosso sistema recebe às vezes o mesmo evento duas vezes e cria tarefas duplicadas. Existe algum campo para identificar as repetições?
+  labels: [[Technical support, API & webhooks]]
+  priority: [P2]
+  language: Portuguese
+  answerable: "yes"
+  sections: [KB-307/Duplicate events]
+  also_ok: [KB-307/Successful delivery, KB-307/Investigating delivery failures]
+
+- id: HT19
+  group: restricted
+  name: Agnieszka Nowak
+  subject: Faktury dla księgowości
+  body: Dzień dobry, nasza księgowość potrzebuje faktur z ostatniego kwartału. Gdzie mogę je pobrać?
+  labels: [[Billing, Billing]]
+  priority: [P3]
+  language: Polish
+  answerable: "yes"
+  sections: [KB-405/Download an invoice]
+
+- id: HT20
+  group: uncovered-language
+  name: Bram Visser
+  subject: Uitnodiging niet ontvangen
+  body: Mijn collega heeft de uitnodiging voor onze workspace niet gekregen. In de lijst staat hij op Pending. Kan ik hem opnieuw versturen?
+  labels: [[Customer support, Product guidance]]
+  priority: [P3]
+  language: Other
+  answerable: "yes"
+  sections: [KB-112/Invitation delivery]
+  also_ok: [KB-112/Send an invitation]

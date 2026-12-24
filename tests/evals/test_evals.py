@@ -31,6 +31,14 @@ def test_labels_fit_the_demo_data():
     assert problems(list(TICKETS.values()), list(PAIRS.values()), TEAM) == []
 
 
+def test_held_out_labels_fit_too():
+    tickets, pairs = load_tickets(held_out=True), load_pairs(held_out=True)
+    assert problems([*TICKETS.values(), *tickets], [*PAIRS.values(), *pairs], TEAM) == []
+    assert all(c.answerable == "yes" for c in tickets)
+    no_source = pairs[0].model_copy(update={"section": ""})
+    assert "section or a passage" in problems([], [no_source], TEAM)[0]
+
+
 def test_label_problems_are_found():
     changes = {"sections": ["KB-104/Nope"], "priority": ["P9"], "labels": [("Billing", "X")]}
     bad = TICKETS["T01"].model_copy(update=changes)
@@ -200,10 +208,10 @@ def perfect(system: str, user: str, schema: dict) -> dict:
     return {"supported": verdict(claims[0]), "note": ""}
 
 
-async def full_run(answer, cap: float = 5.0, usage=(1000, 200)) -> tuple[dict, FakeClient, Meter]:
+async def full_run(answer, cap: float = 5.0, usage=(1000, 200), held_out=False) -> tuple[dict, FakeClient, Meter]:
     client, meter = FakeClient(answer, usage), Meter(MODEL, cap)
     model = LLMModel(AnthropicProvider(MODEL, client=MeteredClient(client, meter)))
-    tickets, pairs = list(TICKETS.values()), list(PAIRS.values())
+    tickets, pairs = load_tickets(held_out), load_pairs(held_out)
     hits = await runner.retrieve(tickets)
     result = await runner.run_model_steps(model, tickets, pairs, hits, TEAM, concurrency=4)
     return result, client, meter
@@ -251,8 +259,9 @@ async def test_the_cap_stops_the_run_and_the_report_says_so():
     assert "Incomplete" in live_markdown(as_report(result, meter))
 
 
-async def test_the_filler_reaches_every_step():
-    result, _, meter = await full_run(filler)
+@pytest.mark.parametrize("held_out", [False, True])
+async def test_the_filler_reaches_every_step(held_out):
+    result, _, meter = await full_run(filler, held_out=held_out)
     assert result["errors"] == {}
     assert set(meter.summary()["steps"]) == {"classify", "draft", "check draft", "support check", "recheck"}
 
@@ -314,10 +323,11 @@ def test_the_key_comes_from_the_environment_or_the_env_file(tmp_path):
 
 # --------------------------------------------------------------- published results
 
-async def test_published_offline_results_are_current():
-    tickets, pairs = list(TICKETS.values()), list(PAIRS.values())
+@pytest.mark.parametrize("held_out", [False, True])
+async def test_published_offline_results_are_current(held_out):
+    tickets, pairs = load_tickets(held_out), load_pairs(held_out)
     now = runner.offline(tickets, pairs, await runner.retrieve(tickets), TEAM)
-    saved = json.loads((runner.RESULTS / "offline.json").read_text(encoding="utf-8"))
+    saved = json.loads((runner.RESULTS / f"offline{'-held-out' if held_out else ''}.json").read_text(encoding="utf-8"))
     assert json.loads(json.dumps(now)) == saved, "Run `python -m evals.run` and update evals/README.md"
 
 
