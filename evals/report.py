@@ -20,7 +20,7 @@ def ids(values: Sequence[str]) -> str:
     return ", ".join(values) or "none"
 
 
-def offline_markdown(result: Mapping, tickets: int, pairs: int) -> str:
+def offline_markdown(result: Mapping, tickets: int, pairs: int, held_out: bool = False) -> str:
     r, s = result["retrieval"], result["rule_check"]
     parts = [("all", "All"), ("english", "English"), ("other_languages", "Other languages")]
     measures = [
@@ -30,7 +30,7 @@ def offline_markdown(result: Mapping, tickets: int, pairs: int) -> str:
         ("section_found", "Answering section reaches the drafting model"),
     ]
     return "\n\n".join([
-        f"# Offline results ({tickets} tickets, {pairs} claims)",
+        f"# Offline results{', held-out set' if held_out else ''} ({tickets} tickets, {pairs} claims)",
         "## Retrieval (BM25, tickets the knowledge base covers)",
         table(["", *(label for _, label in parts)],
               [[label, *(fmt(r[p][k]) for p, _ in parts)] for k, label in measures]),
@@ -61,6 +61,8 @@ def by_category(checks: Mapping[str, Mapping]) -> str:
 def live_markdown(result: Mapping) -> str:
     c, d, u = result["classification"], result["drafting"], result["usage"]
     out = [f"# Results for {result['model']}, {result['started']}"]
+    if result.get("held_out"):
+        out.append("Held-out cases, reported separately from the original set.")
     if result["smoke_run"]:
         out.append("**Smoke run on a subset. Do not quote these numbers.**")
     if not result["complete"]:

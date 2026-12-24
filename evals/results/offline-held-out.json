@@ -1,0 +1,283 @@
+{
+  "retrieval": {
+    "all": {
+      "article_first": {
+        "k": 13,
+        "n": 20,
+        "low": 0.433,
+        "high": 0.819
+      },
+      "article_found": {
+        "k": 18,
+        "n": 20,
+        "low": 0.699,
+        "high": 0.972
+      },
+      "section_first": {
+        "k": 7,
+        "n": 20,
+        "low": 0.181,
+        "high": 0.567
+      },
+      "section_found": {
+        "k": 9,
+        "n": 20,
+        "low": 0.258,
+        "high": 0.658
+      }
+    },
+    "english": {
+      "article_first": {
+        "k": 8,
+        "n": 12,
+        "low": 0.391,
+        "high": 0.862
+      },
+      "article_found": {
+        "k": 12,
+        "n": 12,
+        "low": 0.757,
+        "high": 1.0
+      },
+      "section_first": {
+        "k": 3,
+        "n": 12,
+        "low": 0.089,
+        "high": 0.532
+      },
+      "section_found": {
+        "k": 4,
+        "n": 12,
+        "low": 0.138,
+        "high": 0.609
+      }
+    },
+    "other_languages": {
+      "article_first": {
+        "k": 5,
+        "n": 8,
+        "low": 0.306,
+        "high": 0.863
+      },
+      "article_found": {
+        "k": 6,
+        "n": 8,
+        "low": 0.409,
+        "high": 0.929
+      },
+      "section_first": {
+        "k": 4,
+        "n": 8,
+        "low": 0.215,
+        "high": 0.785
+      },
+      "section_found": {
+        "k": 5,
+        "n": 8,
+        "low": 0.306,
+        "high": 0.863
+      }
+    },
+    "section_missed": {
+      "HT01": {
+        "expected": [
+          "KB-104/Retrying safely"
+        ],
+        "found": [
+          "KB-218/Timeout versus authentication",
+          "KB-104/When to involve support",
+          "KB-112/Choosing a role",
+          "KB-307/Investigating delivery failures"
+        ]
+      },
+      "HT02": {
+        "expected": [
+          "KB-104/When to involve support"
+        ],
+        "found": [
+          "KB-104/Before you retry",
+          "KB-405/Download an invoice",
+          "KB-218/Check connection status",
+          "KB-112/Invitation delivery",
+          "KB-307/Investigating delivery failures"
+        ]
+      },
+      "HT03": {
+        "expected": [
+          "KB-104/Before you retry"
+        ],
+        "found": [
+          "KB-104/When to involve support",
+          "KB-218/Reconnect only when needed",
+          "KB-112/Choosing a role",
+          "KB-307/Investigating delivery failures",
+          "KB-405/Download an invoice"
+        ]
+      },
+      "HT04": {
+        "expected": [
+          "KB-218/Reconnect only when needed"
+        ],
+        "found": [
+          "KB-218/Timeout versus authentication",
+          "KB-104/When to involve support",
+          "KB-307/Duplicate events",
+          "KB-112/Choosing a role",
+          "KB-405/Download an invoice"
+        ]
+      },
+      "HT08": {
+        "expected": [
+          "KB-307/Duplicate events"
+        ],
+        "found": [
+          "KB-307/Investigating delivery failures",
+          "KB-218/Timeout versus authentication",
+          "KB-112/Choosing a role",
+          "KB-104/Retrying safely",
+          "KB-405/Download an invoice"
+        ]
+      },
+      "HT09": {
+        "expected": [
+          "KB-307/Investigating delivery failures"
+        ],
+        "found": [
+          "KB-307/Duplicate events",
+          "KB-104/Before you retry",
+          "KB-112/Invitation delivery",
+          "KB-405/Download an invoice",
+          "KB-218/Check connection status"
+        ]
+      },
+      "HT10": {
+        "expected": [
+          "KB-112/Send an invitation"
+        ],
+        "found": [
+          "KB-104/Retrying safely",
+          "KB-218/Timeout versus authentication",
+          "KB-307/Investigating delivery failures",
+          "KB-112/Choosing a role",
+          "KB-405/Download an invoice"
+        ]
+      },
+      "HT11": {
+        "expected": [
+          "KB-112/Invitation delivery"
+        ],
+        "found": [
+          "KB-218/Timeout versus authentication",
+          "KB-307/Successful delivery",
+          "KB-112/Send an invitation",
+          "KB-104/Before you retry",
+          "KB-405/Download an invoice"
+        ]
+      },
+      "HT14": {
+        "expected": [
+          "KB-112/Send an invitation"
+        ],
+        "found": [
+          "KB-112/Choosing a role",
+          "KB-218/Reconnect only when needed"
+        ]
+      },
+      "HT17": {
+        "expected": [
+          "KB-104/Retrying safely"
+        ],
+        "found": []
+      },
+      "HT19": {
+        "expected": [
+          "KB-405/Download an invoice"
+        ],
+        "found": []
+      }
+    },
+    "unanswerable_with_passages": {
+      "k": 0,
+      "n": 0,
+      "low": 0.0,
+      "high": 1.0
+    }
+  },
+  "rule_check": {
+    "unsupported_missed": {
+      "k": 16,
+      "n": 19,
+      "low": 0.624,
+      "high": 0.945
+    },
+    "unsupported_missed_ids": [
+      "HN01",
+      "HN02",
+      "HN03",
+      "HN04",
+      "HN05",
+      "HN06",
+      "HN07",
+      "HN08",
+      "HN09",
+      "HW04",
+      "HW05",
+      "HW06",
+      "HI01",
+      "HU01",
+      "HC01",
+      "HC02"
+    ],
+    "supported_flagged": {
+      "k": 0,
+      "n": 16,
+      "low": 0.0,
+      "high": 0.194
+    },
+    "supported_flagged_ids": [],
+    "failed_ids": [],
+    "caught_by_category": {
+      "negated": {
+        "k": 0,
+        "n": 9,
+        "low": 0.0,
+        "high": 0.299
+      },
+      "wrong_number": {
+        "k": 3,
+        "n": 6,
+        "low": 0.188,
+        "high": 0.812
+      },
+      "invented": {
+        "k": 0,
+        "n": 1,
+        "low": 0.0,
+        "high": 0.793
+      },
+      "unrelated": {
+        "k": 0,
+        "n": 1,
+        "low": 0.0,
+        "high": 0.793
+      },
+      "commitment": {
+        "k": 0,
+        "n": 2,
+        "low": 0.0,
+        "high": 0.658
+      }
+    }
+  },
+  "rule_check_reasons": {
+    "HW01": [
+      "unit differs from the source (24 day)"
+    ],
+    "HW02": [
+      "unit differs from the source (15 hour)"
+    ],
+    "HW03": [
+      "unit differs from the source (30 hour)"
+    ]
+  }
+}

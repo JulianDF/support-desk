@@ -45,12 +45,17 @@ class PairCase(BaseModel):
 
     id: str
     category: Literal["supported", "negated", "wrong_number", "invented", "unrelated", "commitment"]
-    section: str
+    section: str = ""
+    passage: Passage | None = None  # instead of `section`: a text that is not in the demo knowledge base
     claim: str
 
     @property
     def supported(self) -> bool:
         return self.category == "supported"
+
+    @property
+    def source(self) -> Passage:
+        return self.passage or sections()[self.section]
 
 
 def section_key(article: Article, passage: int) -> str:
@@ -66,12 +71,16 @@ def _load(name: str) -> list[dict]:
     return yaml.safe_load((DATA / name).read_text(encoding="utf-8"))
 
 
-def load_tickets() -> list[TicketCase]:
-    return [TicketCase.model_validate(x) for x in _load("tickets.yaml")]
+# The held-out cases were written before the search and the rules were changed. Never tune against them.
+FILES = {False: ("tickets.yaml", "support_pairs.yaml"), True: ("held_out_tickets.yaml", "held_out_pairs.yaml")}
 
 
-def load_pairs() -> list[PairCase]:
-    return [PairCase.model_validate(x) for x in _load("support_pairs.yaml")]
+def load_tickets(held_out: bool = False) -> list[TicketCase]:
+    return [TicketCase.model_validate(x) for x in _load(FILES[held_out][0])]
+
+
+def load_pairs(held_out: bool = False) -> list[PairCase]:
+    return [PairCase.model_validate(x) for x in _load(FILES[held_out][1])]
 
 
 def problems(tickets: Sequence[TicketCase], pairs: Sequence[PairCase], team: TeamConfig) -> list[str]:
@@ -94,7 +103,8 @@ def problems(tickets: Sequence[TicketCase], pairs: Sequence[PairCase], team: Tea
             out.append(f"{c.id}: sections must be given exactly when the ticket can be answered")
         if c.ambiguous != bool(c.why):
             out.append(f"{c.id}: `why` must be given exactly when several answers are accepted")
-    out += [f"{c.id}: unknown section {c.section}" for c in pairs if c.section not in known]
+    out += [f"{c.id}: needs a section or a passage, not both" for c in pairs if bool(c.section) == bool(c.passage)]
+    out += [f"{c.id}: unknown section {c.section}" for c in pairs if c.section and c.section not in known]
     return out
 
 

@@ -31,6 +31,14 @@ def test_labels_fit_the_demo_data():
     assert problems(list(TICKETS.values()), list(PAIRS.values()), TEAM) == []
 
 
+def test_held_out_labels_fit_too():
+    tickets, pairs = load_tickets(held_out=True), load_pairs(held_out=True)
+    assert problems([*TICKETS.values(), *tickets], [*PAIRS.values(), *pairs], TEAM) == []
+    assert all(c.answerable == "yes" for c in tickets)
+    no_source = pairs[0].model_copy(update={"section": ""})
+    assert "section or a passage" in problems([], [no_source], TEAM)[0]
+
+
 def test_label_problems_are_found():
     changes = {"sections": ["KB-104/Nope"], "priority": ["P9"], "labels": [("Billing", "X")]}
     bad = TICKETS["T01"].model_copy(update=changes)
@@ -314,10 +322,11 @@ def test_the_key_comes_from_the_environment_or_the_env_file(tmp_path):
 
 # --------------------------------------------------------------- published results
 
-async def test_published_offline_results_are_current():
-    tickets, pairs = list(TICKETS.values()), list(PAIRS.values())
+@pytest.mark.parametrize("held_out", [False, True])
+async def test_published_offline_results_are_current(held_out):
+    tickets, pairs = load_tickets(held_out), load_pairs(held_out)
     now = runner.offline(tickets, pairs, await runner.retrieve(tickets), TEAM)
-    saved = json.loads((runner.RESULTS / "offline.json").read_text(encoding="utf-8"))
+    saved = json.loads((runner.RESULTS / f"offline{'-held-out' if held_out else ''}.json").read_text(encoding="utf-8"))
     assert json.loads(json.dumps(now)) == saved, "Run `python -m evals.run` and update evals/README.md"
 
 
