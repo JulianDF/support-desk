@@ -35,6 +35,10 @@ Routing rules give the ticket an owner even if the model is unavailable. The rep
 
 The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. The hardening changes made after that run are covered by automated tests only, and no accuracy evaluation of the model steps is published. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
 
+### My role
+
+I made all the product decisions and devised the business logic. The engineering was done with coding agents, and I tested and reviewed the result.
+
 ## What it does
 
 A support desk that assigns an owner the moment a ticket arrives, suggests the inquiry, urgency and a cited reply, and has a rep approve every reply. Rules pick the owner, AI cites its sources, a rep approves.
