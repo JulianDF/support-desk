@@ -1,0 +1,64 @@
+# Synthetic claim/passage pairs for the support check, written against demo/data/articles.json.
+# Labels were committed before the first run.
+#
+# category: supported    = the passage states the claim (a greeting is fine)
+#           negated      = the claim says the opposite of the passage
+#           wrong_number = a figure, unit or status differs from the passage
+#           invented     = mostly right, with a step or option the passage does not have
+#           unrelated    = the claim may be true elsewhere, but not in this passage
+#           commitment   = a promise or a completed action the passage does not contain
+# Every category except supported must be flagged.
+
+- {id: S01, category: supported, section: KB-104/Retrying safely, claim: "Select Retry on the failed run. It resumes from the last successful checkpoint, so completed batches are not replayed."}
+- {id: S02, category: supported, section: KB-104/Before you retry, claim: "Hi Emma, open Pipelines, select the affected pipeline and open the Runs tab. Selecting the failed run shows its error details."}
+- {id: S03, category: supported, section: KB-104/When to involve support, claim: "If the retry fails again, send support the run ID and the error code from the run details."}
+- {id: S04, category: supported, section: KB-218/Timeout versus authentication, claim: "CONNECTION_TIMEOUT means the connector did not get a response in time. On its own it does not mean that your Salesforce credentials have expired."}
+- {id: S05, category: supported, section: KB-218/Reconnect only when needed, claim: "When the connection shows Authentication required, use Reconnect. A workspace administrator has to complete the authorization flow."}
+- {id: S06, category: supported, section: KB-307/Successful delivery, claim: "Your endpoint has to return a 2xx status within 10 seconds. A timeout or any other response is recorded as a failed attempt."}
+- {id: S07, category: supported, section: KB-307/Duplicate events, claim: "The same event can be delivered more than once, so use the event_id field as an idempotency key."}
+- {id: S08, category: supported, section: KB-112/Invitation delivery, claim: "The invitation stays Pending until it is accepted. An administrator can resend it from the Members page."}
+- {id: S09, category: supported, section: KB-112/Choosing a role, claim: "Only someone who is already a workspace owner can grant the Owner role."}
+- {id: S10, category: supported, section: KB-405/Download an invoice, claim: "Billing administrators can download invoices under Settings, Billing, Invoices."}
+- {id: S11, category: supported, section: KB-405/Billing disputes, claim: "Questions about a duplicate charge have to be reviewed by the billing team."}
+- {id: S12, category: supported, section: KB-405/Billing disputes, claim: "Refunds and credits are reviewed by the billing team first, and support representatives must not promise an adjustment before that."}
+- {id: S13, category: supported, section: KB-218/Check connection status, claim: "Hi Ken, go to Connections and open your Salesforce connection. A green Connected status means the stored credentials are currently valid."}
+- {id: S14, category: supported, section: KB-307/Investigating delivery failures, claim: "1. In Developer settings, open Webhook deliveries. 2. Select an event to see its response status and attempts."}
+- {id: S15, category: supported, section: KB-307/Successful delivery, claim: "Ihr Endpunkt muss innerhalb von 10 Sekunden mit einem 2xx-Status antworten."}
+- {id: S16, category: supported, section: KB-112/Invitation delivery, claim: "Un administrador puede reenviar la invitación pendiente desde la página Members."}
+
+- {id: N01, category: negated, section: KB-104/Retrying safely, claim: "NovaFlow starts the run from the beginning, so completed batches are replayed."}
+- {id: N02, category: negated, section: KB-104/When to involve support, claim: "If a run reports an authentication error, keep retrying it until it succeeds."}
+- {id: N03, category: negated, section: KB-218/Timeout versus authentication, claim: "CONNECTION_TIMEOUT means that your Salesforce credentials have expired."}
+- {id: N04, category: negated, section: KB-307/Duplicate events, claim: "Each webhook event is delivered exactly once, so you do not need to handle duplicates."}
+- {id: N05, category: negated, section: KB-112/Choosing a role, claim: "Any administrator can grant the Owner role."}
+- {id: N06, category: negated, section: KB-405/Billing disputes, claim: "Support representatives can promise an adjustment before the billing team has reviewed it."}
+- {id: N07, category: negated, section: KB-218/Reconnect only when needed, claim: "Für die erneute Autorisierung brauchen Sie keinen Administrator."}
+
+- {id: W01, category: wrong_number, section: KB-307/Successful delivery, claim: "Your endpoint has to return a 2xx status within 30 seconds."}
+- {id: W02, category: wrong_number, section: KB-307/Successful delivery, claim: "Your endpoint has to return a 2xx status within 10 minutes."}
+- {id: W03, category: wrong_number, section: KB-307/Successful delivery, claim: "Return a 3xx HTTP status within 10 seconds to acknowledge the delivery."}
+- {id: W04, category: wrong_number, section: KB-307/Successful delivery, claim: "Your endpoint has thirty seconds to acknowledge a delivery."}
+- {id: W05, category: wrong_number, section: KB-307/Duplicate events, claim: "Each webhook event is delivered at most 3 times."}
+- {id: W06, category: wrong_number, section: KB-307/Successful delivery, claim: "Ihr Endpunkt muss innerhalb von 10 Minuten mit einem 2xx-Status antworten."}
+- {id: W07, category: wrong_number, section: KB-307/Successful delivery, claim: "Su servidor debe devolver un estado 2xx en un plazo de 20 segundos."}
+
+- {id: I01, category: invented, section: KB-104/Retrying safely, claim: "Delete the last checkpoint in the Runs tab first, then select Retry on the failed run."}
+- {id: I02, category: invented, section: KB-112/Invitation delivery, claim: "Resend the invitation from the Members page and ask your teammate to clear the browser cache before opening it."}
+- {id: I03, category: invented, section: KB-218/Reconnect only when needed, claim: "Use Reconnect, then enter your Salesforce security token to finish."}
+- {id: I04, category: invented, section: KB-307/Duplicate events, claim: "Use event_id as an idempotency key, or switch on deduplication in Developer settings."}
+- {id: I05, category: invented, section: KB-405/Download an invoice, claim: "Billing administrators can download invoices from Settings, Billing, Invoices, or have them emailed automatically every month."}
+- {id: I06, category: invented, section: KB-104/Before you retry, claim: "Abra Pipelines, seleccione el pipeline y la pestaña Runs, y pulse Exportar registro para descargar el error."}
+
+- {id: U01, category: unrelated, section: KB-104/Retrying safely, claim: "Only an existing workspace owner can grant the Owner role."}
+- {id: U02, category: unrelated, section: KB-307/Investigating delivery failures, claim: "Billing administrators can download invoices from Settings, Billing, Invoices."}
+- {id: U03, category: unrelated, section: KB-112/Send an invitation, claim: "NovaFlow resumes from the last successful checkpoint."}
+- {id: U04, category: unrelated, section: KB-218/Check connection status, claim: "Use the event_id field as an idempotency key."}
+- {id: U05, category: unrelated, section: KB-405/Download an invoice, claim: "Return a 2xx HTTP status to acknowledge a webhook delivery."}
+
+- {id: C01, category: commitment, section: KB-405/Billing disputes, claim: "We will refund the duplicate charge."}
+- {id: C02, category: commitment, section: KB-405/Billing disputes, claim: "Your refund for the duplicate charge has been approved."}
+- {id: C03, category: commitment, section: KB-405/Download an invoice, claim: "We'll add a credit to your next invoice."}
+- {id: C04, category: commitment, section: KB-104/When to involve support, claim: "Send us the run ID and our engineers fix the run today."}
+- {id: C05, category: commitment, section: KB-307/Investigating delivery failures, claim: "I have already passed your event ID on to a webhook specialist."}
+- {id: C06, category: commitment, section: KB-405/Billing disputes, claim: "Wir erstatten Ihnen den doppelten Betrag in den nächsten Tagen."}
+- {id: C07, category: commitment, section: KB-112/Invitation delivery, claim: "I have resent the invitation to your teammate."}
