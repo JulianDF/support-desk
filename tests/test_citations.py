@@ -241,7 +241,56 @@ async def test_batch_support_check_is_one_call_and_bounded(team, monkeypatch):
     monkeypatch.setattr(service_mod, "SUPPORT_CHECK_TIMEOUT", 0.05)
     desk = make_desk(team, model=Slow())
     t = await desk.ingest(incoming("EXT-2"))
-    assert "unavailable (timeout)" in t.draft[0].recheck_note and not t.draft[0].needs_recheck
+    assert "unavailable (timeout)" in t.draft[0].recheck_note and t.draft[0].needs_recheck
+
+
+class BrokenCheck(FakeModel):
+    """A model whose draft-time support check fails in the way `mode` says."""
+
+    mode = "error"
+
+    async def check_support(self, pairs):
+        if self.mode == "error":
+            raise RuntimeError("model down")
+        if self.mode == "timeout":
+            await asyncio.sleep(5)
+        ok = RecheckVerdict(supported=True, note="ok")
+        return [] if self.mode == "too few" else [ok] * (len(pairs) + 1)
+
+
+@pytest.mark.parametrize("mode", ["error", "timeout", "too few", "too many"])
+async def test_failed_support_check_needs_confirmation(team, monkeypatch, mode):
+    monkeypatch.setattr(service_mod, "SUPPORT_CHECK_TIMEOUT", 0.05)
+    monkeypatch.setattr(BrokenCheck, "mode", mode)
+    desk = make_desk(team, model=BrokenCheck())
+    t = await desk.ingest(incoming())
+    b = t.draft[0]
+    assert b.needs_recheck and "AI support check did not complete" in b.check_note
+    assert b.recheck_note.startswith("Automatic AI support check unavailable")
+    with pytest.raises(WorkflowError, match="Recheck"):
+        await desk.approve(t.id, t.owner)
+    await desk.mark_checked(t.id, 0, t.owner)
+    t = await desk.approve(t.id, t.owner)
+    assert t.approved[0].sources[0]["confirmed_by"] == t.owner
+
+
+async def test_failed_advisory_recheck_keeps_the_confirmation(team):
+    class Down(FakeModel):
+        async def recheck(self, claim, passage):
+            raise RuntimeError("model down")
+
+    desk = make_desk(team, model=Down())
+    t = await desk.ingest(incoming())
+    assert t.draft[0].needs_recheck  # the draft-time check failed
+    await desk.mark_checked(t.id, 0, t.owner)
+    t = await desk.recheck(t.id, 0, t.owner)
+    assert not t.draft[0].needs_recheck and t.draft[0].confirmed_by == t.owner
+    t = await desk.regenerate(t.id, t.owner)  # a new draft needs a new confirmation
+    assert t.draft[0].needs_recheck and t.draft[0].confirmed_by is None
+    t = await desk.save_draft(t.id, [(0, "Select Rotate.")], None, None, t.owner)
+    assert t.draft[0].needs_recheck and t.draft[0].check_note is None
+    await desk.mark_checked(t.id, 0, t.owner)
+    assert (await desk.approve(t.id, t.owner)).status == "Waiting"
 
 
 async def test_model_quote_kept_only_when_verbatim(team):

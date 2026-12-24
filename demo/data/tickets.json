@@ -36,7 +36,7 @@
         "passage": 1
       },
       {
-        "text": "If the retry fails again, please send us the latest error code and run ID so we can investigate further.",
+        "text": "If the retry fails again, please send support the run ID and the error code from the run details.",
         "article_id": "KB-104",
         "passage": 2
       }
@@ -75,7 +75,7 @@
         "passage": 1
       },
       {
-        "text": "You can inspect the delivery attempts in Developer settings → Webhook deliveries. I can also bring in our API specialist to review the event you shared.",
+        "text": "You can inspect the delivery attempts in Developer settings → Webhook deliveries.",
         "article_id": "KB-307",
         "passage": 2
       }
@@ -233,7 +233,7 @@
     ],
     "draft": [
       {
-        "text": "Hi Isabella, thanks for flagging this. Our billing team will review the charges and service period before confirming whether an adjustment is needed.",
+        "text": "Hi Isabella, thanks for flagging this. Duplicate charges must be reviewed by the billing team before any adjustment can be promised.",
         "article_id": "KB-405",
         "passage": 1
       }
