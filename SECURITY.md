@@ -34,7 +34,7 @@ On 2026-12-18 the repository's author ran an internal adversarial review, using 
 | Demo login or demo data in live mode | The mode is explicit and a database remembers the mode that created it; live mode refuses a demo database and the reverse, and refuses the default or a missing admin password or a short secret key. | [tests/test_config.py](tests/test_config.py), [tests/test_mode_marker.py](tests/test_mode_marker.py) |
 | Login guessing, sessions, browser attacks | Attempts are counted before the password is checked; many failures from one address slow it down; sessions are signed, HttpOnly and expire after 12 hours; logout and password changes end sessions; both login branches cost one scrypt run; every response carries a Content-Security-Policy and related headers. | [tests/test_web_security.py](tests/test_web_security.py), [tests/test_accounts.py](tests/test_accounts.py) |
 | Malicious brand-kit uploads | Logos are limited to PNG, JPEG, WebP or SVG up to 512 KB, with the type checked by content; SVG is sanitised (scripts, event attributes, styles, `foreignObject` and external references removed). Admin only. | [tests/test_brand.py](tests/test_brand.py), [tests/test_web_security.py](tests/test_web_security.py) |
-| Vulnerable or drifting dependencies | Versions are bounded in `pyproject.toml` and pinned in `requirements.lock`; CI runs `pip-audit` on the lock file. Covered in the code and CI, no dedicated test. | `.github/workflows/tests.yml` |
+| Vulnerable or drifting dependencies | Versions are bounded in `pyproject.toml` and pinned in `requirements.lock`; CI runs `pip-audit` on the lock file. Covered in the code and CI. | `.github/workflows/tests.yml` |
 
 ### Known gaps
 

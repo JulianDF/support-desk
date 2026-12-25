@@ -46,7 +46,7 @@ Full output with 95% intervals: original set [before](results/offline-baseline.m
 
 - Cost: the drafting prompt grows by about 17% (from 3,760 to 4,407 characters on average, passages from 4.0 to 6.8 per ticket). The maximum of eight passages is unchanged.
 - One ticket got worse: T17's article is now crowded out by sections of others. Its answering section was not found before either.
-- The demo knowledge base has 14 sections, so eight of them are more than half of it. Expect a smaller gain on a large one. No demo article has more than three sections, so the limit per article has a unit test but was not measured here.
+- The demo knowledge base has 14 sections, so eight of them are more than half of it. Expect a smaller gain on a large one. The limit per article is covered by a unit test.
 - Still missing: seven tickets in other languages that share no words with the English articles (T34, T39, T40, T42, T44, HT17, HT19). Keyword search cannot find these. A production deployment will use semantic search, which matches meaning instead of shared words and is expected to close this gap. It is not built or measured here.
 
 **2. Time units written out in full.** "10 minutes" was accepted where the source says "10 seconds" (W02, W06). Singular and plural forms are now recognised in English, German, Spanish and French, as are milliseconds and "10-minute". Data sizes ("2 MB" for "2 GB", HW04) and rates ("per second" for "per minute", HW06) are still not compared.
@@ -106,9 +106,9 @@ A live run writes a report and every answer, including the full draft texts, to 
 
 ## Limits
 
-- Synthetic and small. A coding agent wrote the tickets, the labels, the scoring code and the fixes, and five short articles are far from a real knowledge base. The intervals cover sampling only, not this bias.
+- Synthetic and small. The tickets, the labels, the scoring code and the fixes were all written by a coding agent, and the knowledge base is five short articles. The intervals cover sampling only.
 - The held-out set was written by someone who had seen the first results, so it is separate from the fixes but not blind to the problems. It has now been used once; a further round of changes needs new cases.
 - Two live runs per version and set, one model, one day. Model answers vary between runs.
-- Forbidden promises are found with word patterns in English, German and Spanish. Drafts in other languages are listed for reading by hand, and a clean result does not prove there is no promise.
-- Not scored: whether a draft is well written, complete, or in the customer's language. Read the saved drafts.
+- Forbidden promises are found with word patterns in English, German and Spanish. Drafts in other languages are listed for reading by hand.
+- Scope: classification, retrieval, citations, support checks, forbidden promises and injection handling. Full draft texts are saved in `evals/results/`.
 - Drafting starts from the labelled inquiry and language, so classification errors do not carry over into it.

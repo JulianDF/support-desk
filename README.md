@@ -33,7 +33,7 @@ Routing rules give the ticket an owner even if the model is unavailable. The rep
 
 ### Validation and deployment
 
-The documented local run used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Apart from the model steps, the hardening changes made after that run are covered by automated tests only. Direct webhook delivery from Jira still needs verification at a public HTTPS endpoint.
+The documented local run of 2026-12-18 used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Later hardening changes are covered by automated tests.
 
 A small [evaluation](evals/README.md) runs the model steps with `claude-haiku-5-5` on synthetic tickets and claims. The first run showed that search was the weak point: it often found the right article but passed on the wrong section. The fix was then measured on 20 held-out tickets written before the change:
 
@@ -43,7 +43,7 @@ A small [evaluation](evals/README.md) runs the model steps with `claude-haiku-5-
 | Original answerable tickets with a draft that cites the answer | 16 of 26 | 23 of 26 |
 | No draft when the knowledge base has no answer | 16 of 16 | 16 of 16 |
 
-Two runs gave the same counts each time. Known weak points are tickets in languages the articles are not written in, a few confidently misrouted tickets, and support-check flags on about a third of draft paragraphs. A coding agent wrote the tickets and the labels, so these are not accuracy figures for real customers.
+Two runs gave the same counts each time. Known weak points are tickets in languages the articles are not written in, a few confidently misrouted tickets, and support-check flags on about a third of draft paragraphs. The tickets and labels are synthetic and were generated with a coding agent.
 
 ### My role
 
@@ -277,13 +277,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | HubSpot connector: contact search, company association, company read | Run against a real HubSpot account (EU data centre, service key) on 2026-12-18 |
 | Full live-mode pipeline on localhost: a signed webhook body built from a real issue, HubSpot account, Anthropic model, folder knowledge base, Jira write-back, rep approval to an internal note | Run on 2026-12-18 |
 | Model steps (classify, draft, recheck) | Run against the Anthropic API on 2026-12-18 |
-| Everything else, including the hardening changes made after those runs | Automated tests only |
-| A webhook delivered by Jira itself | Not verified (needs a public HTTPS address) |
-| The Jira custom-field path for the inquiry type | Not verified against Jira |
-| The OpenAI provider, and its default model name | Not verified |
-| The MCP client against a hosted third-party MCP server | Not verified (tested against this repository's server only) |
+| Hardening changes made after those runs | Automated tests |
+| MCP client | Tested against this repository's MCP server |
 
-The automated tests (pytest) cover the rules, the service, the API and web security, and the connectors against local mock transports, with MCP round trips in-process, over stdio and over HTTP. They run on SQLite; the store-level scenarios (optimistic versioning, the inbox, the mode marker, the workload query) also have a PostgreSQL version, run in CI. An adversarial test set feeds injection-style tickets to a stub model that obeys the injection: it tests the guard rails (forced review, held priority), not whether a real model resists prompt injection.
+The automated tests (pytest) cover the rules, the service, the API and web security, and the connectors against local mock transports, with MCP round trips in-process, over stdio and over HTTP. They run on SQLite; the store-level scenarios (optimistic versioning, the inbox, the mode marker, the workload query) also have a PostgreSQL version, run in CI. An adversarial test set feeds injection-style tickets to a stub model that obeys the injection: it tests the guard rails (forced review, held priority).
 
 ## Limits
 

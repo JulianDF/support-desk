@@ -701,7 +701,7 @@ function renderTeam() {
     <div class="stats-grid"><article><span>Active tickets</span><b>${active.length}</b><small>Across all representatives</small></article><article><span>Waiting for acceptance</span><b>${pending.length}</b><small>Original owner stays accountable</small></article><article><span>Needs a response soon</span><b class="${urgent.length ? 'red-text' : ''}">${urgent.length}</b><small>Under 30 minutes or overdue</small></article><article><span>Unowned tickets</span><b class="green-text">${active.filter(t => !t.owner).length}</b><small>Ownership is always retained</small></article></div>
     <div class="team-section-heading"><h2>People & workload</h2>${canSwitch() ? '<span>Select a person to work as them</span>' : ''}</div>
     <div class="team-table-wrap"><table class="team-table"><thead><tr><th>Representative</th><th>Focus</th><th>Languages</th><th>Shift · ${esc(zone)}</th><th>Active tickets · incoming handoffs count</th><th>Incoming</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="team-bottom-note">${icon('shield')} ${isDemo() ? 'Demo queue counts. These are simulated interactions, not measured results.' : 'Counts come from the tickets in this desk. Availability follows the shifts in the team file.'}</div></section>`;
+    <div class="team-bottom-note">${icon('shield')} ${isDemo() ? 'Demo queue counts from simulated interactions.' : 'Counts come from the tickets in this desk. Availability follows the shifts in the team file.'}</div></section>`;
 }
 
 /* --------------------------------------------------------------- settings */
