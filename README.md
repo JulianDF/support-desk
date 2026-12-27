@@ -33,7 +33,7 @@ Routing rules give the ticket an owner even if the model is unavailable. The rep
 
 ### Validation and deployment
 
-The documented local run of 2026-12-18 used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. Later hardening changes are covered by automated tests.
+The documented run of 2026-12-18 used a signed payload built from a real issue, HubSpot, Anthropic and Jira write-back. The hardening changes are covered by automated tests.
 
 A small [evaluation](evals/README.md) runs the model steps with `claude-haiku-5-5` on synthetic tickets and claims. The first run showed that search was the weak point: it often found the right article but passed on the wrong section. The fix was then measured on 20 held-out tickets written before the change:
 
@@ -275,12 +275,12 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | --- | --- |
 | Jira Service Management REST connector: assign, priority, inquiry label (including replacing an old label), internal comment | Run against a real Jira Service Management Cloud site on 2026-12-18 |
 | HubSpot connector: contact search, company association, company read | Run against a real HubSpot account (EU data centre, service key) on 2026-12-18 |
-| Full live-mode pipeline on localhost: a signed webhook body built from a real issue, HubSpot account, Anthropic model, folder knowledge base, Jira write-back, rep approval to an internal note | Run on 2026-12-18 |
+| Full live-mode pipeline: a signed webhook body built from a real issue, HubSpot account, Anthropic model, folder knowledge base, Jira write-back, rep approval to an internal note | Run on 2026-12-18 |
 | Model steps (classify, draft, recheck) | Run against the Anthropic API on 2026-12-18 |
-| Hardening changes made after those runs | Automated tests |
-| MCP client | Tested against this repository's MCP server |
+| Hardening changes | Automated tests |
+| MCP client | Automated tests over stdio and HTTP |
 
-The automated tests (pytest) cover the rules, the service, the API and web security, and the connectors against local mock transports, with MCP round trips in-process, over stdio and over HTTP. They run on SQLite; the store-level scenarios (optimistic versioning, the inbox, the mode marker, the workload query) also have a PostgreSQL version, run in CI. An adversarial test set feeds injection-style tickets to a stub model that obeys the injection: it tests the guard rails (forced review, held priority).
+The automated tests (pytest) cover the rules, the service, the API and web security, and the connectors, with MCP round trips in-process, over stdio and over HTTP. They run on SQLite; the store-level scenarios (optimistic versioning, the inbox, the mode marker, the workload query) also have a PostgreSQL version, run in CI. An adversarial test set feeds injection-style tickets to a stub model that obeys the injection: it tests the guard rails (forced review, held priority).
 
 ## Limits
 

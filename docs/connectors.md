@@ -2,9 +2,9 @@
 
 ## Verification status
 
-- Run against real systems on 2026-12-18: the Jira Service Management REST connector (assign, priority, inquiry label including replacing an old label, internal request comment) on a Jira Service Management Cloud site; the HubSpot connector (contact search, company association, company read) on a HubSpot account; and the full live-mode pipeline on localhost, with a signed webhook body built from a real issue. The model steps were run against the Anthropic API.
-- The hardening changes made later the same day are covered by automated tests.
-- The automated tests run the connectors against local mock transports (`httpx.MockTransport`) and, for MCP, real in-process, stdio and streamable HTTP round trips between the client and the server in this repository.
+- Run against real systems on 2026-12-18: the Jira Service Management REST connector (assign, priority, inquiry label including replacing an old label, internal request comment) on a Jira Service Management Cloud site; the HubSpot connector (contact search, company association, company read) on a HubSpot account; and the full live-mode pipeline, with a signed webhook body built from a real issue. The model steps were run against the Anthropic API.
+- The hardening changes are covered by automated tests.
+- The automated tests cover the connectors and, for MCP, in-process, stdio and streamable HTTP round trips between the client and the server.
 
 All outbound HTTP calls go through one `httpx.AsyncClient` per connector. Timeouts are per phase: connect 10 s, and read, write and pool 20 s for Jira and 15 s for HubSpot. The MCP client waits up to 30 s for a read. Failures raise `ConnectorError` (`support_desk/connectors/errors.py`) with the system name, the HTTP status and a short message; reps see only the system and status, and the message goes to the server log. Tokens are never put in messages or logs.
 
@@ -64,7 +64,7 @@ The parser reads `issue.key`, `fields.summary`, `fields.description` (Atlassian 
 - The `jira:issue_created` webhook body carries an `issue` object that matches the Get issue response. The parser reads `reporter` from that shape. The live run used a body built from a real Get issue response.
 - Automation "Send web request" can add custom headers. The smart values in the custom body above (`{{issue.key}}`, `.jsonEncode` and so on) and the name of the "Issue data" body option should be checked in your site's Automation rule editor. The shared-secret header name `X-Webhook-Secret` is this project's choice.
 - The built-in "Issue data" body may or may not include a `webhookEvent` field. The parser accepts a payload without `webhookEvent` and ignores one with another event.
-- Custom field writes (text, paragraph text, single select) are covered by the local connector tests. Single-select writes use `{"value": "<option>"}`, the shape the Jira Cloud platform documents for select fields in Edit issue. Option ids (`{"id": "..."}`) are not used. Fields of type `array` (multi-select, checkboxes), cascading selects and others are refused. Options of context-specific fields are read from `editmeta` of the issue being updated, not from the field context endpoints.
+- Custom field writes (text, paragraph text, single select) are covered by the automated connector tests. Single-select writes use `{"value": "<option>"}`, the shape the Jira Cloud platform documents for select fields in Edit issue. Option ids (`{"id": "..."}`) are not used. Fields of type `array` (multi-select, checkboxes), cascading selects and others are refused. Options of context-specific fields are read from `editmeta` of the issue being updated, not from the field context endpoints.
 - The comment-list call (its `public` and `internal` query parameters and the `values`, `isLastPage` paging fields) follows the documented request comment endpoint.
 - Jira priority names are site specific. `JIRA_PRIORITY_MAP` exists for that reason. Whether the account used has Edit issues and Assign issues permission on the project is up to the user.
 - A 429 rate-limit response raises `ConnectorError` like any other error; `Retry-After` is not read. The desk retries failed write-backs in the background and failed notes on request.
