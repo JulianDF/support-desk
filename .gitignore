@@ -20,8 +20,6 @@ articles/*
 !articles/.gitkeep
 
 # Internal working material, not part of the published repository
-AGENTS.md
-CLAUDE.md
 reference/
 docs/source/
 docs/inventory.md
